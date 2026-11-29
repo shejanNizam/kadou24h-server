@@ -1,4 +1,14 @@
-import { buildSystemPrompt, gnf, parseAnswer, type AssistantSettings } from "../app/modules/ai_assistant/ai_assistant.prompt";
+import {
+  buildCvSummaryPrompt,
+  buildSystemPrompt,
+  cvFacts,
+  cvHasContent,
+  gnf,
+  parseAnswer,
+  parseCvSummary,
+  type AssistantSettings,
+  type CvSummaryInput,
+} from "../app/modules/ai_assistant/ai_assistant.prompt";
 import { AssistantValidations } from "../app/modules/ai_assistant/ai_assistant.validation";
 import { PayoutMethodType } from "../app/modules/settings/settings.interface";
 import { AppMode } from "../app/modules/user/user.interface";
@@ -77,6 +87,59 @@ describe("Help assistant", () => {
       const prompt = buildSystemPrompt({ ...settings, assistant: { knowledge: "  " } }, { mode: AppMode.rider, locale: "fr", rider: { approvalStatus: "approved", isOnline: true } });
       expect(prompt).not.toContain("More information from the Kadou24h team");
       expect(prompt).toContain("Their rider profile: moto, application approved, online.");
+    });
+  });
+
+  describe("app map (client, 2026-11-29)", () => {
+    const prompt = buildSystemPrompt(settings, { mode: AppMode.customer, locale: "fr" });
+
+    it("tells where the CV is, with the app's menu names", () => {
+      expect(prompt).toContain("Profil > Emploi > Mon CV");
+      expect(prompt).toContain("Créer le PDF");
+    });
+
+    it("never sends people to another app for what Kadou24h does", () => {
+      expect(prompt).toContain("Never send people to another app");
+    });
+  });
+
+  describe("CV presentation", () => {
+    const cv: CvSummaryInput = {
+      profession: "Comptable",
+      experienceYears: 4,
+      experience: [{ title: "Aide-comptable", company: "Bolloré", from: "2021-03", current: true, description: "Factures et paie" }],
+      education: [{ degree: "BTS Comptabilité", institution: "ISCAE", year: "2020" }],
+      skills: ["Sage", "Excel"],
+      languages: ["Français", "Soussou"],
+      achievements: [],
+    };
+
+    it("lists the CV content for the model", () => {
+      const facts = cvFacts(cv);
+      expect(facts).toContain("- Profession wanted: Comptable");
+      expect(facts).toContain("- Experience: Aide-comptable at Bolloré (2021-03 – now): Factures et paie");
+      expect(facts).toContain("- Education: BTS Comptabilité, ISCAE (2020)");
+      expect(facts).toContain("- Skills: Sage, Excel");
+      expect(facts).not.toContain("Achievements");
+    });
+
+    it("needs a profession, an experience or skills", () => {
+      expect(cvHasContent(cv)).toBe(true);
+      expect(cvHasContent({ ...cv, profession: " ", experience: [], skills: [] })).toBe(false);
+    });
+
+    it("writes in the app language, first person, only true facts, no contacts", () => {
+      expect(buildCvSummaryPrompt("fr")).toContain("Write in French");
+      expect(buildCvSummaryPrompt("en")).toContain("Write in English");
+      expect(buildCvSummaryPrompt("fr")).toMatch(/Never invent an employer/);
+      expect(buildCvSummaryPrompt("fr")).toMatch(/No name, no phone, no email/);
+    });
+
+    it("reads the model's answer", () => {
+      expect(parseCvSummary('{"summary":"  Je suis comptable.  "}')).toBe("Je suis comptable.");
+      expect(parseCvSummary("Je suis comptable.")).toBe("Je suis comptable.");
+      expect(parseCvSummary(null)).toBe("");
+      expect(parseCvSummary(JSON.stringify({ summary: "a".repeat(3000) }))).toHaveLength(2000);
     });
   });
 

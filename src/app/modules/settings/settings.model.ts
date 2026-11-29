@@ -75,6 +75,7 @@ const settingsSchema = new Schema<ISettings>(
       enabled: { type: Boolean, default: true },
       dailyLimitPerUser: { type: Number, default: 20, min: 1, max: 200 },
       dailyLimitTotal: { type: Number, default: 2000, min: 10, max: 100000 },
+      cvDailyLimitPerUser: { type: Number, default: 2, min: 0, max: 20 },
       knowledge: { type: String, default: "", maxlength: 8000 },
     },
 

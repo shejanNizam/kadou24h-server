@@ -50,6 +50,9 @@ const getPublicSettings = async () => {
     assistant: {
       available: Boolean(s.assistant?.enabled && configs.OPENAI.api_key),
       dailyLimitPerUser: s.assistant?.dailyLimitPerUser ?? 20,
+      // "Write with AI" in My CV: its own allowance, 0 = off
+      cvAvailable: Boolean(configs.OPENAI.api_key && (s.assistant?.cvDailyLimitPerUser ?? 2) > 0),
+      cvDailyLimitPerUser: s.assistant?.cvDailyLimitPerUser ?? 2,
     },
   };
 };

@@ -1,6 +1,8 @@
 import httpStatus from "http-status";
 import { Types } from "mongoose";
 import AppError from "../../errorHelpers/AppError";
+import type { CvSummaryInput } from "../ai_assistant/ai_assistant.prompt";
+import { AssistantServices } from "../ai_assistant/ai_assistant.service";
 import { toGeoPoint } from "../../utils/commonSchemas";
 import { IProfessionalProfile } from "./professional_profile.interface";
 import { ProfessionalProfile } from "./professional_profile.model";
@@ -255,51 +257,38 @@ const getWorkerById = async (profileId: string) => {
   return profile;
 };
 
+/** "2024-03" (the AI only needs the month) */
+const monthYear = (d?: Date) => (d ? d.toISOString().slice(0, 7) : undefined);
+
 /**
- * Suggests a CV summary from the profile (template-based, no AI service).
- * Nothing is saved: the app shows the text, the user edits or keeps it and
- * saves it with PUT /me. The CV document itself (PDF) is made by the app from
- * the profile and uploaded; the server never invents a file.
+ * "Write with AI" in My CV (client, 2026-11-29): the presentation paragraph, written by the AI
+ * from the CV's own content (never the name or contacts), limited per person per day. Nothing is
+ * saved: the app shows the text, the person edits it and saves it with PUT /me. The CV PDF itself
+ * is made by the app from the profile and uploaded; the server never invents a file.
  */
-const generateAiCv = async (
-  userId: string,
-  payload: { targetRole?: string; tone?: string; lang?: "fr" | "en" },
-) => {
+const generateAiCv = async (userId: string, payload: { targetRole?: string; lang?: "fr" | "en" }) => {
   const profile = await getMyProfile(userId);
-  const fr = payload.lang !== "en";
-
-  const role = payload.targetRole?.trim() || profile.profession?.trim();
-  const years = profile.experienceYears;
-  const skills = profile.skills.slice(0, 5);
-  const languages = profile.languages;
-  const latest = [...profile.profileExperience].sort(
-    (a, b) => Number(b.isCurrent) - Number(a.isCurrent) || (b.startDate?.getTime() ?? 0) - (a.startDate?.getTime() ?? 0),
-  )[0];
-  const list = (items: string[], and: string) =>
-    items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} ${and} ${items.at(-1)}`;
-
-  const sentences = fr
-    ? [
-        role
-          ? `${role}${years ? ` avec ${years} an${years > 1 ? "s" : ""} d'expérience` : ""}, sérieux(se) et fiable.`
-          : `Professionnel(le) sérieux(se) et fiable${years ? `, avec ${years} an${years > 1 ? "s" : ""} d'expérience` : ""}.`,
-        latest && `Dernier poste : ${latest.title}${latest.company ? ` chez ${latest.company}` : ""}.`,
-        skills.length && `Compétences : ${list(skills, "et")}.`,
-        languages.length && `Langues parlées : ${list(languages, "et")}.`,
-        "Disponible rapidement et motivé(e) pour rejoindre une nouvelle équipe.",
-      ]
-    : [
-        role
-          ? `${role}${years ? ` with ${years} year${years > 1 ? "s" : ""} of experience` : ""}, serious and reliable.`
-          : `Serious and reliable professional${years ? ` with ${years} year${years > 1 ? "s" : ""} of experience` : ""}.`,
-        latest && `Latest role: ${latest.title}${latest.company ? ` at ${latest.company}` : ""}.`,
-        skills.length && `Skills: ${list(skills, "and")}.`,
-        languages.length && `Languages: ${list(languages, "and")}.`,
-        "Available soon and keen to join a new team.",
-      ];
-
-  return { summary: sentences.filter(Boolean).join(" ") };
+  const input: CvSummaryInput = {
+    profession: payload.targetRole?.trim() || profile.profession?.trim(),
+    experienceYears: profile.experienceYears,
+    experience: profile.profileExperience.map((e) => ({
+      title: e.title,
+      company: e.company,
+      from: monthYear(e.startDate),
+      to: monthYear(e.endDate),
+      current: e.isCurrent,
+      description: e.description,
+    })),
+    education: profile.profileEducation.map((e) => ({ degree: e.degree, institution: e.institution, year: e.year })),
+    skills: profile.skills,
+    languages: profile.languages,
+    achievements: profile.achievements,
+  };
+  return AssistantServices.suggestCvSummary(userId, input, payload.lang === "en" ? "en" : "fr");
 };
+
+/** Whether "Write with AI" is offered and how many are left today */
+const getAiCvQuota = (userId: string) => AssistantServices.getCvQuota(userId);
 
 // ── Worker application (Become a worker) ─────────────────────────────
 
@@ -550,4 +539,5 @@ export const ProfessionalProfileServices = {
   searchWorkers,
   getWorkerById,
   generateAiCv,
+  getAiCvQuota,
 };

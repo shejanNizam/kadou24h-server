@@ -1245,7 +1245,7 @@ Payment is made **directly** between the customer and the worker (cash / Orange 
 - **Applications:** applying twice → 409. `GET /jobs/applications/:id` → the candidate's own (job populated) or, for the recruiter, behind the CV paywall; `viewerRole` says which. `PATCH /jobs/applications/:id/withdraw` (candidate; while applied / under review / shortlisted / interview) and `POST /jobs/applications/:id/interview/confirm` (candidate) notify the recruiter in the mode the job was posted from.
 - **Recruiter decisions:** `PATCH /jobs/applications/:id/status` accepts only under_review, shortlisted, hired, rejected, and not on a withdrawn application; `interview` goes through `POST …/interview` (a new date for the same candidate is a reschedule, not one more interview in the stats).
 - **Fees** (publish, CV unlock, spontaneous application, subscription) are online only: `cod` → 400. `unlock-cv` validates `paymentMethod`.
-- **CV:** `generate-ai-cv` suggests a summary from the profile in `lang` (fr / en) and saves nothing; the app makes the CV PDF, uploads it and saves it as `generatedCv` (`generatedAt` set). `null` removes `photo`, `uploadedResume` or `generatedCv`.
+- **CV:** `generate-ai-cv` writes the presentation with AI from the profile in `lang` (fr / en) and saves nothing; the app makes the CV PDF, uploads it and saves it as `generatedCv` (`generatedAt` set). `null` removes `photo`, `uploadedResume` or `generatedCv`.
 - **Subscriptions:** the period starts when the payment succeeds; a renewal while still subscribed starts at the current end. A payment retried from the payment screen (no subscription record yet) creates and activates one.
 
 ### 7.20f Bus driver / station relay (Phase 9)
@@ -1333,7 +1333,7 @@ Money paid online (Orange Money / MoMo / card) goes back only after an admin app
 | `GET /professional-profiles/me` | Signed-in | view own professional profile (CV, education, experience, worker listing status). |
 | `PUT /professional-profiles/me` | Signed-in | create or update professional profile (`profession, summary, photo, city, location, skills, languages, achievements, profileEducation, profileExperience, hourlyRate, experienceYears, serviceCategoryId`). |
 | `PATCH /professional-profiles/me/worker-listing` | Signed-in | toggle listing in "Popular Workers" directory (`{ isWorkerListed: boolean, hourlyRate?, experienceYears?, serviceCategoryId? }`). |
-| `POST /professional-profiles/me/generate-ai-cv` | Signed-in | suggests a CV summary from the profile, template-based (`{ targetRole?, tone?, lang?: "fr" or "en" }` → `{ summary }`). Saves nothing; the app builds the CV PDF, uploads it and saves it as `generatedCv` with `PUT /me` (`null` removes `photo` / `uploadedResume` / `generatedCv`). |
+| `POST /professional-profiles/me/generate-ai-cv` | Signed-in | writes the CV presentation with AI from the saved CV, a few a day per person (`{ targetRole?, lang?: "fr" or "en" }` → `{ summary, quota }`; see the changelog 2026-11-29). Saves nothing; the app builds the CV PDF, uploads it and saves it as `generatedCv` with `PUT /me` (`null` removes `photo` / `uploadedResume` / `generatedCv`). |
 
 ### 7.24 Jobs & Job Applications
 
@@ -1505,6 +1505,13 @@ const socket = io("http://localhost:5000", { auth: { token: accessToken } });
 ---
 
 ## Changelog
+
+### CV presentation written by AI + assistant app map (2026-11-29)
+- `POST /professional-profiles/me/generate-ai-cv { targetRole?, lang? }` now asks OpenAI (was a template). It writes the CV's presentation paragraph from the saved CV (profession, experience, education, skills, languages, achievements); never the name, phone, email or city, and phones / emails / links inside descriptions are masked first. Saves nothing. → `{ summary, quota: { used, limit } }`. Rate-limited like the assistant (10 a minute).
+- Errors: 400 `CV_AI_NEEDS_INFO` (no profession, experience or skills), 429 `CV_AI_DAILY_LIMIT {limit}` / `CV_AI_BUSY` (platform total), 502 `CV_AI_FAILED` (not counted), 503 `CV_AI_UNAVAILABLE` (no key or limit 0).
+- `GET /professional-profiles/me/ai-cv-quota` → `{ available, used, limit }`.
+- Settings: `assistant.cvDailyLimitPerUser` (default 2, 0–20; 0 = off). Public settings: `assistant.cvAvailable`, `assistant.cvDailyLimitPerUser`. CV texts also count in `assistant.dailyLimitTotal`; `GET /assistant/admin/usage` adds `cvToday`.
+- The help assistant now knows where each feature is in the app (menu names) and never sends people to another app or website for something Kadou24h does (e.g. CV → Profil > Emploi > Mon CV).
 
 ### Plate number on every motor vehicle (2026-11-29)
 - `vehicle.plateNumber` is now required for every vehicle except a bicycle: moto partners (motorbike, car) as before, and now bus drivers too (bus, minibus, car). `POST /riders/me/application/submit` answers 400 `APPLICATION_INCOMPLETE` with `vehicle.plateNumber` in `fields`.

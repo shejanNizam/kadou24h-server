@@ -59,6 +59,16 @@ const generateAiCv = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const getAiCvQuota = catchAsync(async (req: Request, res: Response) => {
+  const result = await ProfessionalProfileServices.getAiCvQuota(req.user._id);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "AI CV allowance",
+    data: result,
+  });
+});
+
 const searchWorkers = catchAsync(async (req: Request, res: Response) => {
   const result = await ProfessionalProfileServices.searchWorkers({
     search: req.query.search as string,
@@ -127,6 +137,7 @@ export const ProfessionalProfileControllers = {
   upsertProfile,
   toggleWorkerListing,
   generateAiCv,
+  getAiCvQuota,
   searchWorkers,
   getWorkerById,
 };

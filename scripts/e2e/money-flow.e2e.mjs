@@ -68,7 +68,11 @@ const fakeOpenAi = http.createServer((req, res) => {
       res.writeHead(500, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({ error: { message: "fake failure", type: "server_error" } }));
     }
-    const answer = { reply: `Réponse à : ${last}`, needsHuman: last.includes("HUMAN") };
+    // CV presentation requests ask for { summary }; the chat for { reply, needsHuman }
+    const answer =
+      body.response_format?.json_schema?.name === "cv_summary"
+        ? { summary: "Je suis comptable, rigoureux et organisé." }
+        : { reply: `Réponse à : ${last}`, needsHuman: last.includes("HUMAN") };
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(
       JSON.stringify({
@@ -2424,6 +2428,73 @@ const run = async () => {
   );
   r = await call("GET", "/assistant/admin/usage", null, C.token);
   check("assistant: …customers can't", r.status === 403, brief(r));
+
+  // Never sends people elsewhere for what Kadou24h does; knows where CVs are (client, 2026-11-29)
+  check(
+    "assistant: the model knows where things are (My CV) and never sends people to another app",
+    system.includes("Profil > Emploi > Mon CV") && system.includes("Never send people to another app"),
+  );
+
+  // CV presentation written by AI, 2 a day by default (client, 2026-11-29)
+  const cvWriter = await signup("Cv Writer", `+22466${stamp}1`);
+  r = await call("GET", "/professional-profiles/me/ai-cv-quota", null, cvWriter.token);
+  check("cv ai: offered, 2 a day by default", ok(r) && r.body.data?.available === true && r.body.data?.used === 0 && r.body.data?.limit === 2, brief(r));
+  r = await call("GET", "/settings/public");
+  check("cv ai: the app sees it in the public settings", r.body.data?.assistant?.cvAvailable === true && r.body.data?.assistant?.cvDailyLimitPerUser === 2, brief(r));
+  r = await call("POST", "/professional-profiles/me/generate-ai-cv", { lang: "fr" }, cvWriter.token);
+  check("cv ai: an empty CV → CV_AI_NEEDS_INFO (nothing true to write about)", r.status === 400 && r.body.code === "CV_AI_NEEDS_INFO", brief(r));
+  await call("PUT", "/professional-profiles/me", {
+    profession: "Comptable",
+    experienceYears: 4,
+    skills: ["Sage", "Excel"],
+    languages: ["Français", "Soussou"],
+    profileExperience: [{ title: "Aide-comptable", company: "Bolloré", isCurrent: true, description: "Factures et paie. Appelez-moi au 620 11 22 33 ou cv.writer@mail.com" }],
+  }, cvWriter.token);
+  aiRequests.length = 0;
+  r = await call("POST", "/professional-profiles/me/generate-ai-cv", { lang: "fr" }, cvWriter.token);
+  const cvCall = aiRequests.at(-1)?.body;
+  const cvFactsSent = cvCall?.messages?.at(-1)?.content ?? "";
+  check(
+    "cv ai: writes the presentation (from the model) and counts it",
+    ok(r) && r.body.data?.summary === "Je suis comptable, rigoureux et organisé." && r.body.data?.quota?.used === 1 && r.body.data?.quota?.limit === 2,
+    brief(r),
+  );
+  check(
+    "cv ai: the model gets the CV content, a structured answer, a hashed id",
+    cvCall?.response_format?.json_schema?.name === "cv_summary" && cvFactsSent.includes("Comptable") && cvFactsSent.includes("Aide-comptable at Bolloré") && cvCall?.safety_identifier?.length === 64,
+    cvFactsSent,
+  );
+  check(
+    "cv ai: nothing private is sent (no name, phone or email, even inside a description)",
+    !cvFactsSent.includes("Cv Writer") && !cvFactsSent.includes("620 11 22 33") && !cvFactsSent.includes("cv.writer@mail.com") && !cvFactsSent.includes(`66${stamp}1`),
+    cvFactsSent,
+  );
+  r = await call("GET", "/professional-profiles/me", null, cvWriter.token);
+  check("cv ai: nothing is saved (the person edits, then saves)", ok(r) && !r.body.data?.summary, brief(r));
+  r = await call("POST", "/professional-profiles/me/generate-ai-cv", { targetRole: "FAIL_PLEASE" }, cvWriter.token);
+  check("cv ai: OpenAI down → CV_AI_FAILED", r.status === 502 && r.body.code === "CV_AI_FAILED", brief(r));
+  r = await call("GET", "/professional-profiles/me/ai-cv-quota", null, cvWriter.token);
+  check("cv ai: …a failed one is not counted", r.body.data?.used === 1, brief(r));
+  r = await call("POST", "/professional-profiles/me/generate-ai-cv", { lang: "fr" }, cvWriter.token);
+  check("cv ai: the second of the day", ok(r) && r.body.data?.quota?.used === 2, brief(r));
+  r = await call("POST", "/professional-profiles/me/generate-ai-cv", { lang: "fr" }, cvWriter.token, { "Accept-Language": "fr" });
+  check(
+    "cv ai: the third → CV_AI_DAILY_LIMIT, in French, with the limit",
+    r.status === 429 && r.body.code === "CV_AI_DAILY_LIMIT" && r.body.params?.limit === 2 && /2 textes IA du jour/.test(r.body.message ?? ""),
+    brief(r),
+  );
+  r = await call("GET", "/assistant/conversation", null, cvWriter.token);
+  check("cv ai: its own allowance, separate from the chat questions", r.body.data?.quota?.used === 0, brief(r));
+  r = await call("GET", "/assistant/admin/usage", null, admin);
+  check("cv ai: admin sees today's CV texts", ok(r) && r.body.data?.cvToday >= 2, brief(r));
+  r = await call("PATCH", "/settings", { assistant: { cvDailyLimitPerUser: 0 } }, admin);
+  const cvOff = await call("GET", "/settings/public");
+  check("cv ai: limit 0 switches it off (the app hides the button)", ok(r) && cvOff.body.data?.assistant?.cvAvailable === false, brief(cvOff));
+  r = await call("POST", "/professional-profiles/me/generate-ai-cv", { lang: "fr" }, C.token);
+  check("cv ai: switched off → CV_AI_UNAVAILABLE", r.status === 503 && r.body.code === "CV_AI_UNAVAILABLE", brief(r));
+  r = await call("PATCH", "/settings", { assistant: { cvDailyLimitPerUser: 21 } }, admin);
+  check("cv ai: at most 20 a day", r.status === 400, brief(r));
+  await call("PATCH", "/settings", { assistant: { cvDailyLimitPerUser: 2 } }, admin);
 };
 
 run().then(() => finish(), finish);

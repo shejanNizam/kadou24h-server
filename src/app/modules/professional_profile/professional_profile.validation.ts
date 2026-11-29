@@ -72,6 +72,5 @@ export const toggleWorkerListingSchema = z.object({
 
 export const generateAiCvSchema = z.object({
   targetRole: z.string().trim().optional(),
-  tone: z.enum(["professional", "technical", "executive", "creative"]).optional(),
   lang: z.enum(["fr", "en"]).optional(),
 });

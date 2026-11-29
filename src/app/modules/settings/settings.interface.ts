@@ -74,7 +74,8 @@ export interface ISettingsInitial {
   assistant: {
     enabled: boolean;
     dailyLimitPerUser: number; // questions per person per day
-    dailyLimitTotal: number; // questions for the whole platform per day (cost guard)
+    dailyLimitTotal: number; // AI uses for the whole platform per day (cost guard)
+    cvDailyLimitPerUser: number; // CV presentations written by AI per person per day (0 = off)
     // What the Kadou24h team wants the assistant to know (FAQ, opening hours, promotions…)
     knowledge: string;
   };

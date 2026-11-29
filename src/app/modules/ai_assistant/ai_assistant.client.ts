@@ -6,7 +6,7 @@ import OpenAI from "openai";
 import { configs } from "../../config";
 import { logger } from "../../utils/logger";
 import { AssistantRole, type IAssistantAnswer } from "./ai_assistant.interface";
-import { parseAnswer } from "./ai_assistant.prompt";
+import { parseAnswer, parseCvSummary } from "./ai_assistant.prompt";
 
 let client: OpenAI | null = null;
 
@@ -44,6 +44,46 @@ const ANSWER_FORMAT = {
 export interface AssistantTurn {
   role: AssistantRole;
   text: string;
+}
+
+const CV_SUMMARY_FORMAT = {
+  type: "json_schema" as const,
+  json_schema: {
+    name: "cv_summary",
+    strict: true,
+    schema: {
+      type: "object",
+      properties: { summary: { type: "string", description: "The CV presentation paragraph" } },
+      required: ["summary"],
+      additionalProperties: false,
+    },
+  },
+};
+
+/** The CV presentation, or null (no key, OpenAI failed or refused): the caller answers with an error */
+export async function writeCvSummary(system: string, facts: string, safetyId: string): Promise<string | null> {
+  const openai = getClient();
+  if (!openai) return null;
+  try {
+    const completion = await openai.chat.completions.create({
+      model: configs.OPENAI.model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: `The CV content:\n${facts}` },
+      ],
+      response_format: CV_SUMMARY_FORMAT,
+      max_completion_tokens: 400,
+      temperature: 0.6,
+      safety_identifier: safetyId,
+    });
+    const message = completion.choices[0]?.message;
+    if (message?.refusal) return null;
+    return parseCvSummary(message?.content) || null;
+  } catch (error) {
+    const e = error as { status?: number; code?: string; name?: string };
+    logger.error("CV summary: OpenAI call failed", { status: e.status, code: e.code, name: e.name });
+    return null;
+  }
 }
 
 /** Null when the assistant has no key or OpenAI failed (the caller answers with an error) */

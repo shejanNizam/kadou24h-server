@@ -22,6 +22,26 @@ export const assistantErrors = {
     en: "Ask the assistant a question first, or write your request to the support team directly.",
     fr: "Posez d'abord une question à l'assistant, ou écrivez directement à l'équipe d'assistance.",
   },
+  CV_AI_UNAVAILABLE: {
+    en: "Writing with AI is not available right now. You can write your presentation yourself.",
+    fr: "La rédaction par IA n'est pas disponible pour le moment. Vous pouvez écrire votre présentation vous-même.",
+  },
+  CV_AI_BUSY: {
+    en: "Writing with AI is very busy today. Try again tomorrow, or write your presentation yourself.",
+    fr: "La rédaction par IA est très sollicitée aujourd'hui. Réessayez demain, ou écrivez votre présentation vous-même.",
+  },
+  CV_AI_DAILY_LIMIT: {
+    en: "You have used your {limit} AI texts for today. Try again tomorrow, or edit the text yourself.",
+    fr: "Vous avez utilisé vos {limit} textes IA du jour. Réessayez demain, ou modifiez le texte vous-même.",
+  },
+  CV_AI_NEEDS_INFO: {
+    en: "Add your profession, an experience or your skills first, so the AI has something true to write about.",
+    fr: "Ajoutez d'abord votre métier, une expérience ou vos compétences, pour que l'IA écrive à partir d'informations vraies.",
+  },
+  CV_AI_FAILED: {
+    en: "The text could not be written. Please try again in a moment.",
+    fr: "Le texte n'a pas pu être rédigé. Veuillez réessayer dans un instant.",
+  },
   ASSISTANT_TOO_FAST: {
     en: "Please wait a moment before asking another question.",
     fr: "Patientez un instant avant de poser une autre question.",

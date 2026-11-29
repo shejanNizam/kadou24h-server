@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { checkAuth } from "../../middlewares/checkAuth";
+import { assistantLimiter } from "../../middlewares/rateLimiter";
 import validateRequest from "../../middlewares/validateRequest";
 import { reviewApplicationZodSchema } from "../profile_common/profile.common";
 import { ADMIN_ROLES, APP_ROLES, UserRole } from "../user/user.interface";
@@ -109,11 +110,46 @@ router.patch(
   ProfessionalProfileControllers.reviewWorker,
 );
 
+/**
+ * @swagger
+ * /professional-profiles/me/generate-ai-cv:
+ *   post:
+ *     tags: [Professional Profiles]
+ *     summary: Write my CV presentation with AI (from my CV content; saves nothing; daily limit per person)
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               targetRole: { type: string }
+ *               lang: { type: string, enum: [fr, en] }
+ *     responses:
+ *       200: { description: "{ summary, quota: { used, limit } }" }
+ *       400: { description: CV_AI_NEEDS_INFO }
+ *       429: { description: CV_AI_DAILY_LIMIT / CV_AI_BUSY }
+ *       502: { description: CV_AI_FAILED (not counted) }
+ *       503: { description: CV_AI_UNAVAILABLE }
+ */
 router.post(
   "/me/generate-ai-cv",
   checkAuth(...APP_ROLES),
+  assistantLimiter,
   validateRequest(generateAiCvSchema),
   ProfessionalProfileControllers.generateAiCv,
 );
+
+/**
+ * @swagger
+ * /professional-profiles/me/ai-cv-quota:
+ *   get:
+ *     tags: [Professional Profiles]
+ *     summary: Whether "Write with AI" is offered, and today's use ({ available, used, limit })
+ *     security: [{ bearerAuth: [] }]
+ *     responses:
+ *       200: { description: OK }
+ */
+router.get("/me/ai-cv-quota", checkAuth(...APP_ROLES), ProfessionalProfileControllers.getAiCvQuota);
 
 export const ProfessionalProfileRoutes = router;
