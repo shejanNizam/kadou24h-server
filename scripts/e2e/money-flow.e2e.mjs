@@ -1583,9 +1583,16 @@ const run = async () => {
   check("rider draft: an application already sent can't be deleted", r.status === 400 && r.body.code === "RIDER_APPLICATION_NOT_DRAFT", brief(r));
   const B = await signup("Bus Driver", `+22462${stamp}5`);
   await call("PUT", "/riders/me/application", { partnerType: "transit", vehicle: { type: "bus" }, cityArea: "Conakry", nationalIdNumber: "9999-1", transitRoutes: [{ fromStationId: stA, toStationId: stB }] }, B.token);
+  // Plate required on every motor vehicle, bus included (client, 2026-11-29)
   r = await call("POST", "/riders/me/application/submit", null, B.token);
+  check("plate: a bus driver can't apply without the plate", r.status === 400 && r.body.code === "APPLICATION_INCOMPLETE" && /plateNumber/.test(r.body.message), brief(r));
+  await call("PUT", "/riders/me/application", { vehicle: { plateNumber: "rc-5555-b" } }, B.token);
+  r = await call("POST", "/riders/me/application/submit", null, B.token);
+  check("plate: …and applies with it", ok(r) && r.body.data?.vehicle?.plateNumber === "RC-5555-B", brief(r));
   const busId = r.body.data._id;
   await call("PATCH", `/riders/admin/${busId}/review`, { action: "approve" }, admin);
+  r = await call("PATCH", "/riders/me", { vehicle: { plateNumber: "" } }, B.token);
+  check("plate: an approved driver can't clear it", r.status === 400 && /plateNumber/.test(r.body.message), brief(r));
   await call("PATCH", "/deliveries/rider/online-status", { isOnline: true }, B.token);
 
   // The address must be in the arrival city, not the old default one (client, 2026-11-25)

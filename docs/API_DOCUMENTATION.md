@@ -1506,6 +1506,10 @@ const socket = io("http://localhost:5000", { auth: { token: accessToken } });
 
 ## Changelog
 
+### Plate number on every motor vehicle (2026-11-29)
+- `vehicle.plateNumber` is now required for every vehicle except a bicycle: moto partners (motorbike, car) as before, and now bus drivers too (bus, minibus, car). `POST /riders/me/application/submit` answers 400 `APPLICATION_INCOMPLETE` with `vehicle.plateNumber` in `fields`.
+- Riders approved before the rule keep working; their next `PATCH /riders/me` must include the plate (same 400). Moto-taxi rules (plate + vest before getting passengers) are unchanged.
+
 ### Help assistant (AI, 2026-11-28)
 - New module `/assistant` (OpenAI, server-side only; key `OPENAI_API_KEY`, model `OPENAI_MODEL` default `gpt-4.1-mini`). No key = off.
 - `GET /assistant/conversation` → `{ available, conversation | null, quota: { used, limit } }`. `DELETE /assistant/conversation` = start again (kept for the team).

@@ -21,13 +21,15 @@ export const VEHICLES_BY_PARTNER: Record<PartnerType, VehicleType[]> = {
 };
 
 /**
- * What a customer or passenger checks before handing over a parcel or getting on:
- * a motorised moto partner needs a plate; a moto-taxi (motorbike) also its vest number.
+ * What a customer, passenger or store checks before handing over a parcel or getting on:
+ * every motor vehicle needs its plate (moto, car, bus, minibus; client, 2026-11-29), only a
+ * bicycle has none; a moto-taxi (motorbike) also its vest number.
+ * Riders approved before a rule fill it in at their next profile edit (updateMyRiderProfile).
  */
 export const missingSafetyIds = (p: { partnerType?: PartnerType; vehicle?: IVehicle; vestNumber?: string }) => {
   const moto = p.partnerType === PartnerType.moto;
   const type = p.vehicle?.type;
-  const needsPlate = moto && (type === VehicleType.motorbike || type === VehicleType.car);
+  const needsPlate = Boolean(type) && type !== VehicleType.bicycle;
   const needsVest = moto && type === VehicleType.motorbike;
   return [
     needsPlate && !p.vehicle?.plateNumber?.trim() && "vehicle.plateNumber",
