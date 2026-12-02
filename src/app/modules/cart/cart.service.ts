@@ -6,6 +6,7 @@ import { ProductApprovalStatus } from "../product/product.interface";
 import { VendorProfile } from "../vendor_profile/vendor_profile.model";
 import { SubOrder } from "../order/sub_order.model";
 import { SubOrderStatus } from "../order/order.interface";
+import { findWaitingOrder, reservedByCustomer } from "../order/order.unpaid";
 import {
   ICartItemPopulated,
   ICartResponse,
@@ -19,6 +20,9 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
     cart = await Cart.create({ userId, items: [] });
   }
 
+  // An order waiting for its payment: the cart shows it with "Pay now" (client, 2026-12-02)
+  const waitingOrder = await findWaitingOrder(userId);
+
   if (cart.items.length === 0) {
     return {
       _id: String(cart._id),
@@ -27,6 +31,7 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
       subtotal: 0,
       groupedByVendor: [],
       unavailableItems: [],
+      waitingOrder,
     };
   }
 
@@ -36,6 +41,9 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
     isDeleted: false,
   });
   const productMap = new Map(products.map((p) => [String(p._id), p]));
+  // Stock my waiting order holds is still mine: never "out of stock" for my own items
+  const reserved = await reservedByCustomer(userId);
+  const stockFor = (product: { _id: unknown; stockQty: number }) => product.stockQty + (reserved.get(String(product._id)) ?? 0);
 
   const vendorIds = [
     ...new Set(
@@ -58,7 +66,7 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
       !product ||
       product.approvalStatus !== ProductApprovalStatus.approved ||
       !product.isAvailable ||
-      product.stockQty <= 0
+      stockFor(product) <= 0
     ) {
       unavailableItems.push({
         _id: String(item._id),
@@ -69,7 +77,7 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
         price: product?.price || 0,
         discountPrice: product?.discountPrice,
         effectivePrice: product?.discountPrice ?? product?.price ?? 0,
-        stockQty: product?.stockQty ?? 0,
+        stockQty: product ? stockFor(product) : 0,
         isAvailable: false,
         prepTimeMinutes: product?.prepTimeMinutes,
         vendorId: String(item.vendorId),
@@ -80,7 +88,7 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
     }
 
     const effectivePrice = product.discountPrice ?? product.price;
-    const isStockSufficient = product.stockQty >= item.qty;
+    const isStockSufficient = stockFor(product) >= item.qty;
 
     if (!isStockSufficient) {
       unavailableItems.push({
@@ -92,7 +100,7 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
         price: product.price,
         discountPrice: product.discountPrice,
         effectivePrice,
-        stockQty: product.stockQty,
+        stockQty: stockFor(product),
         isAvailable: true,
         prepTimeMinutes: product.prepTimeMinutes,
         vendorId: String(product.vendorId),
@@ -111,7 +119,7 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
       price: product.price,
       discountPrice: product.discountPrice,
       effectivePrice,
-      stockQty: product.stockQty,
+      stockQty: stockFor(product),
       isAvailable: true,
       prepTimeMinutes: product.prepTimeMinutes,
       vendorId: String(product.vendorId),
@@ -159,6 +167,7 @@ const getMyCart = async (userId: string): Promise<ICartResponse> => {
     subtotal,
     groupedByVendor,
     unavailableItems,
+    waitingOrder,
   };
 };
 

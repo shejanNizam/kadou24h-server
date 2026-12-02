@@ -117,6 +117,7 @@ const orderSchema = new Schema<IOrder>(
     upfrontAmount: { type: Number, min: 0 },
     feesPaidAt: { type: Date },
     hiddenByCustomerAt: { type: Date },
+    cartSource: { type: String, enum: ["cart", "direct"] },
   },
   {
     timestamps: true,

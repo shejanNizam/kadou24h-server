@@ -12,6 +12,7 @@ import { Cart } from "../cart/cart.model";
 import { CounterServices } from "../counter/counter.service";
 import { CouponServices, normalizeCode } from "../coupon/coupon.service";
 import { codCashBase } from "./order.utils";
+import { cancelUnpaidOrders, reservedByCustomer } from "./order.unpaid";
 import { DeliveryRateType, DeliveryVehicleType } from "../delivery_rate/delivery_rate.interface";
 import { calculateDistanceKm, DeliveryRateServices, splitIntercityFare, type IntercityLegFees } from "../delivery_rate/delivery_rate.service";
 import { Product } from "../product/product.model";
@@ -184,6 +185,11 @@ const calculateCheckout = async (
     }));
   }
 
+  // From the cart: stock my own waiting cart order holds is mine to use again (a new cart
+  // order replaces it). A direct order ("items") leaves that order alone.
+  const fromCart = !payload.items?.length;
+  const reserved = fromCart ? await reservedByCustomer(customerId) : new Map<string, number>();
+
   // Fetch products
   const productIds = itemInputs.map((i) => i.productId);
   const products = await Product.find({
@@ -213,10 +219,11 @@ const calculateCheckout = async (
         "PRODUCT_UNAVAILABLE", { name: product.name },
       );
     }
-    if (product.stockQty < input.qty) {
+    const available = product.stockQty + (reserved.get(input.productId) ?? 0);
+    if (available < input.qty) {
       throw new AppError(
         httpStatus.BAD_REQUEST,
-        "INSUFFICIENT_STOCK", { name: product.name, available: product.stockQty, requested: input.qty },
+        "INSUFFICIENT_STOCK", { name: product.name, available, requested: input.qty },
       );
     }
   }
@@ -315,7 +322,7 @@ const calculateCheckout = async (
     }
 
     // Calculate delivery fee for this vendor
-    let vendorDeliveryFee = 0;
+    let vendorDeliveryFee: number;
     let distanceKm: number | undefined;
     let stationRoute: IStationRoute | undefined;
 
@@ -473,12 +480,16 @@ const calculateCheckout = async (
 };
 
 /**
- * Creates parent order, vendor sub-orders, deducts stock, and clears cart.
+ * Creates parent order, vendor sub-orders and deducts stock. The cart stays as it is until
+ * the payment is confirmed (order.unpaid.ts); an order still waiting for payment is replaced.
  */
 const placeOrder = async (
   customerId: string,
   payload: ICheckoutSummaryInput,
 ) => {
+  // From the cart: first replace the cart order still waiting for payment, so its stock and
+  // promo code are free again for this one
+  if (!payload.items?.length) await cancelUnpaidOrders(customerId);
   const calculation = await calculateCheckout(customerId, payload, { strictCoupon: true, placing: true });
   if (calculation.paymentMethod === PaymentMethod.cod && !calculation.cod.allowed) {
     throw new AppError(
@@ -611,6 +622,7 @@ const createOrderRecords = async (
     placedAt,
     ...(payOnline && { paymentDueAt: new Date(placedAt.getTime() + PAYMENT_WINDOW_MINUTES * 60_000) }),
     ...(isCod && { upfrontAmount: calculation.pricing.payNow }),
+    cartSource: payload.items?.length ? "direct" : "cart",
   });
   done.orderId = order._id as Types.ObjectId;
 
@@ -679,12 +691,6 @@ const createOrderRecords = async (
 
     await DeliveryServices.createDeliveryLegsForSubOrder(String(subOrder._id));
   }
-
-  // Clear customer's cart
-  await Cart.findOneAndUpdate(
-    { userId: customerId },
-    { $set: { items: [] } },
-  );
 
   // Re-read: delivery-leg creation set currentLegId after the docs above were captured
   const subOrders = await SubOrder.find({ _id: { $in: createdSubOrders.map((s) => s._id) } });

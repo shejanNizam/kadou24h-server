@@ -538,7 +538,7 @@ const run = async () => {
   check("…no escrow movement for the store", (await wallet(V.token, "vendor")).heldBalance === heldB);
   r = await call("GET", "/cart", null, C.token);
   const cartLine = r.body.data?.groupedByVendor?.flatMap((g) => g.items).find((i) => i.productId === productId);
-  check("…items back in the customer's cart", cartLine?.qty === 2, JSON.stringify(cartLine ?? r.body.data));
+  check("…a direct order never touched the cart (nothing put in it)", !cartLine && lateOrder.cartSource === "direct", JSON.stringify(cartLine ?? r.body.data));
   check("…customer told", (await notificationTypes(C.token, "customer")).includes("order_cancelled"));
   check("…store never told (it never saw it)", count(await notificationTypes(V.token, "vendor"), "order_cancelled") === vendorCancelledBefore);
   r = await webhook({ paymentId: latePaymentId, status: "success", amount: lateOrder.total });
@@ -551,6 +551,44 @@ const run = async () => {
   check("late payment does not revive the order", r.body.data?.order?.status === "cancelled" && r.body.data?.subOrders?.[0]?.status === "cancelled");
   await call("DELETE", "/cart", null, C.token);
 
+  // ═════ 3b2. From the cart: the cart stays until the payment is confirmed (client, 2026-12-02) ═════
+  const cartLineOf = (res) => res.body.data?.groupedByVendor?.flatMap((g) => g.items).find((i) => i.productId === productId);
+  await call("POST", "/cart/items", { productId, qty: 2 }, C.token);
+  const stockC = await stockOf(productId);
+  const fromCart = { addressId, deliveryType: "local", paymentMethod: "cod" };
+  r = await call("POST", "/orders", fromCart, C.token);
+  const cartOrder1 = r.body.data?.order;
+  check("cart order: placed from the cart, stock reserved", ok(r) && cartOrder1?.cartSource === "cart" && (await stockOf(productId)) === stockC - 2, brief(r));
+  r = await call("GET", "/cart", null, C.token);
+  check(
+    "cart order: payment screen left → the items stay in the cart, with the waiting order",
+    cartLineOf(r)?.qty === 2 && r.body.data?.waitingOrder?._id === cartOrder1?._id && r.body.data?.waitingOrder?.amountToPay === cartOrder1?.upfrontAmount,
+    JSON.stringify([cartLineOf(r), r.body.data?.waitingOrder]),
+  );
+  check("…my own reserved items are never 'out of stock'", (r.body.data?.unavailableItems ?? []).length === 0 && cartLineOf(r)?.stockQty === stockC, JSON.stringify(r.body.data?.unavailableItems));
+  r = await call("POST", "/orders/checkout-summary", fromCart, C.token);
+  check("…checkout again: the summary counts my reserved stock", ok(r), brief(r));
+  r = await call("POST", "/orders", fromCart, C.token);
+  const cartOrder2 = r.body.data?.order;
+  check(
+    "cart order again: the new order replaces the waiting one (no double order, stock reserved once)",
+    ok(r) && cartOrder2?._id !== cartOrder1?._id && (await stockOf(productId)) === stockC - 2,
+    JSON.stringify([brief(r), stockC, await stockOf(productId)]),
+  );
+  r = await call("GET", `/orders/${cartOrder1?._id}`, null, C.token);
+  check("…the old one is cancelled as 'replaced'", r.body.data?.order?.status === "cancelled" && r.body.data?.subOrders?.[0]?.cancellation?.code === "replaced", JSON.stringify(r.body.data?.subOrders?.[0]?.cancellation));
+  r = await call("GET", "/orders/my-orders?limit=50", null, C.token);
+  check(
+    "…and gone from my orders (only the new one shows)",
+    !(r.body.data ?? []).some((o) => o._id === cartOrder1?._id) && (r.body.data ?? []).some((o) => o._id === cartOrder2?._id),
+  );
+  await payFees({ status: 201, body: { data: { order: cartOrder2 } } }, C.token);
+  r = await call("GET", "/cart", null, C.token);
+  check("paid → the ordered items leave the cart, nothing waiting", !cartLineOf(r) && r.body.data?.waitingOrder === null, JSON.stringify([cartLineOf(r), r.body.data?.waitingOrder]));
+  r = await call("GET", `/orders/${cartOrder2?._id}`, null, C.token);
+  check("…and the order reached the store", r.body.data?.subOrders?.[0]?.status === "new", brief(r));
+  await call("POST", `/orders/${cartOrder2?._id}/cancel`, { reason: "Cleanup run" }, C.token);
+
   // ═════ 3c. Cash on delivery above the rider cash limit ═════
   const settingsNow = (await call("GET", "/settings", null, admin)).body.data;
   const summaryInput = { items: [{ productId, qty: 1 }], addressId, deliveryType: "local", paymentMethod: "cod" };
@@ -559,14 +597,14 @@ const run = async () => {
   await call("PATCH", "/settings", { riderCashLimitDefault: 50000 }, admin);
   r = await call("POST", "/orders/checkout-summary", summaryInput, C.token);
   check("above the limit: summary says COD not allowed", r.status === 200 && r.body.data?.cod?.allowed === false && r.body.data?.cod?.limit === 50000, JSON.stringify(r.body.data?.cod ?? brief(r)));
-  const stockC = await stockOf(productId);
+  const stockCart = await stockOf(productId);
   r = await order([{ productId, qty: 1 }]);
   check("above the limit: COD order refused", r.status === 400 && /cash on delivery is not available/i.test(r.body.message ?? ""), brief(r));
-  check("…nothing reserved", (await stockOf(productId)) === stockC);
+  check("…nothing reserved", (await stockOf(productId)) === stockCart);
   r = await order([{ productId, qty: 1 }], { paymentMethod: "card" });
   check("above the limit: online payment still works", ok(r), brief(r));
   if (ok(r)) await call("POST", `/orders/${r.body.data.order._id}/cancel`, { reason: "Cleanup run" }, C.token);
-  check("customer can cancel an unpaid online order (stock back)", (await stockOf(productId)) === stockC);
+  check("customer can cancel an unpaid online order (stock back)", (await stockOf(productId)) === stockCart);
   r = await call("PATCH", "/settings", { riderCashLimitDefault: settingsNow.riderCashLimitDefault }, admin);
   check("cash limit restored", r.status === 200, brief(r));
 
@@ -1987,6 +2025,9 @@ const run = async () => {
   const tPrice = Math.min(maxFare, ride.fare + 1000);
   r = await call("POST", `/rides/${ride?._id}/bid`, { price: tPrice }, T.token);
   check("ride price: a rider asks more (rain, night, bad road)", r.status === 201 && r.body.data?.price === tPrice, brief(r));
+  // 1 min 30 to answer (client, 2026-12-02: one minute felt rushed)
+  const bidSecondsLeft = (new Date(r.body.data?.expiresAt).getTime() - Date.now()) / 1000;
+  check("ride price: the passenger has 1 min 30 to answer", bidSecondsLeft > 80 && bidSecondsLeft <= 90, String(bidSecondsLeft));
   check("mode alerts: my price waiting for the passenger is not work for me", (await riderWork()) === tWork - 1, String(await riderWork()));
   r = await call("POST", `/rides/${ride?._id}/bid`, { price: ride.fare }, T.token);
   check("ride price: one waiting price per rider", r.status === 409 && r.body.code === "RIDE_BID_WAITING", brief(r));
@@ -2016,6 +2057,8 @@ const run = async () => {
   check("ride price: only the passenger counter-offers", r.status === 404, brief(r));
   r = await call("POST", `/rides/${ride?._id}/bids/${tBid?._id}/counter`, { price: tPrice - 500 }, PA.token);
   check("ride price: the passenger counter-offers", ok(r) && r.body.data?.bids?.find((b) => b._id === tBid?._id)?.status === "countered", brief(r));
+  const counterSecondsLeft = (new Date(r.body.data?.bids?.find((b) => b._id === tBid?._id)?.expiresAt).getTime() - Date.now()) / 1000;
+  check("ride price: …and the rider has 1 min 30 to answer it", counterSecondsLeft > 80 && counterSecondsLeft <= 90, String(counterSecondsLeft));
   check("mode alerts: a counter-offer to answer is work again", (await riderWork()) === tWork, String(await riderWork()));
   r = await call("POST", `/rides/${ride?._id}/bids/${tBid?._id}/counter`, { price: ride.fare }, PA.token);
   check("ride price: …once per price", r.status === 409 && r.body.code === "RIDE_BID_GONE", brief(r));

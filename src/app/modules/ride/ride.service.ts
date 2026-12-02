@@ -55,10 +55,10 @@ export const RIDE = {
   /** Client 2026-11-21: 5 km at most by default, so riders don't take rides that are too far */
   defaultSearchRadiusKm: 5,
   defaultMaxRaisePercent: 30,
-  /** The passenger has this long to answer a rider's price */
-  bidSeconds: 60,
-  /** The rider has this long to answer the passenger's counter-offer */
-  counterSeconds: 60,
+  /** The passenger has this long to answer a rider's price (client 2026-12-02: 1 min felt rushed) */
+  bidSeconds: 90,
+  /** The rider has this long to answer the passenger's counter-offer (same time both ways) */
+  counterSeconds: 90,
   /** Prices one rider may send for the same ride */
   maxBidsPerRider: 3,
   /** Nobody accepted after this → expired */

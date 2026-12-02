@@ -6,9 +6,9 @@
  * At checkout the order's sub-orders are created as `pending_payment`: the stock is
  * reserved, but the store sees nothing, no escrow is held and no delivery is planned.
  * - Payment confirmed → each sub-order becomes `new`: escrow held, delivery legs created,
- *   the store notified (confirmOrderPaid).
- * - Not paid within PAYMENT_WINDOW_MINUTES → the order is cancelled, the stock released
- *   and the items put back in the customer's cart (expireUnpaidOrders, run every minute).
+ *   the store notified (confirmOrderPaid); the items leave the cart (they stayed there).
+ * - Not paid within PAYMENT_WINDOW_MINUTES → the order is cancelled and the stock released;
+ *   the items are still in the cart (older orders: put back there) (expireUnpaidOrders).
  * - Paid after that → the money goes into a refund request for the admin.
  */
 import { Types } from "mongoose";
@@ -22,6 +22,7 @@ import { RefundServices } from "../payment/refund.service";
 import { holdEscrow, PAYMENT_WINDOW_MINUTES } from "./order.checkout.service";
 import { ISubOrderItem, OrderStatus, PaymentMethod, PaymentStatus, SubOrderStatus } from "./order.interface";
 import { Order } from "./order.model";
+import { removePaidItemsFromCart } from "./order.unpaid";
 import { cancelSubOrder, syncOrderStatus } from "./order.utils";
 import { SubOrder } from "./sub_order.model";
 
@@ -39,6 +40,7 @@ const confirmOrderPaid = async (orderId: Types.ObjectId | string) => {
 
   const pending = await SubOrder.find({ orderId: order._id, status: SubOrderStatus.pending_payment }).select("_id");
   const now = new Date();
+  const paidItems: ISubOrderItem[] = [];
   for (const { _id } of pending) {
     // Atomic claim: the expiry sweep may be cancelling it at the same moment
     const subOrder = await SubOrder.findOneAndUpdate(
@@ -56,6 +58,7 @@ const confirmOrderPaid = async (orderId: Types.ObjectId | string) => {
       { returnDocument: "after" },
     );
     if (!subOrder) continue;
+    paidItems.push(...subOrder.items);
     try {
       await holdEscrow(subOrder, String(order.customerId));
       await DeliveryServices.createDeliveryLegsForSubOrder(String(subOrder._id));
@@ -67,6 +70,13 @@ const confirmOrderPaid = async (orderId: Types.ObjectId | string) => {
       });
     }
     Notify.orderPlaced(subOrder);
+  }
+
+  // Paid: what was ordered from the cart leaves it (only for the parts claimed here, so twice is safe)
+  if (order.cartSource === "cart" && paidItems.length) {
+    await removePaidItemsFromCart(order.customerId, paidItems).catch((error) =>
+      logger.error("Paid items could not leave the cart", { orderId: String(order._id), error: error instanceof Error ? error.message : error }),
+    );
   }
 
   // Paid after the order was cancelled (window over, or the customer cancelled): money back
@@ -100,7 +110,7 @@ const expireUnpaidOrders = async (now = new Date()) => {
     feesPaidAt: { $exists: false },
     status: OrderStatus.active,
   })
-    .select("_id orderNumber customerId")
+    .select("_id orderNumber customerId cartSource")
     .limit(100);
 
   let expired = 0;
@@ -134,7 +144,8 @@ const expireUnpaidOrders = async (now = new Date()) => {
     }
     await syncOrderStatus(order._id);
     if (back.length) {
-      await restoreToCart(order.customerId, back);
+      // Orders from before 2026-12-02 emptied the cart at checkout: their items go back
+      if (!order.cartSource) await restoreToCart(order.customerId, back);
       Notify.orderPaymentExpired(order, PAYMENT_WINDOW_MINUTES);
       expired++;
     }

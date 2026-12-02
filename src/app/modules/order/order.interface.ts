@@ -102,7 +102,8 @@ export interface ISubOrderModification {
 }
 
 /** Why Kadou24h cancelled it by itself (the apps word it in the reader's language) */
-export type AutoCancelCode = "payment_expired" | "not_accepted";
+/** payment_expired: not paid in time · not_accepted: the store did not answer · replaced: a new order replaced it before payment */
+export type AutoCancelCode = "payment_expired" | "not_accepted" | "replaced";
 
 export interface ISubOrderCancellation {
   by: "customer" | "vendor" | "admin" | "system";
@@ -180,6 +181,12 @@ export interface IOrderInitial {
   hiddenByCustomerAt?: Date;
   /** COD: when those fees were paid (the order then reached the stores) */
   feesPaidAt?: Date;
+  /**
+   * Where the items came from (client, 2026-12-02): "cart" → they stay in the cart until the
+   * payment is confirmed, then leave it; "direct" → the cart is not touched. Absent on older
+   * orders (the cart was emptied at checkout, so an expired one puts the items back).
+   */
+  cartSource?: "cart" | "direct";
 }
 
 export type IOrder = IOrderInitial & Document;

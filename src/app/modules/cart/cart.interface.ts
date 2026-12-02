@@ -50,4 +50,6 @@ export interface ICartResponse {
   subtotal: number;
   groupedByVendor: IVendorCartGroup[];
   unavailableItems: ICartItemPopulated[];
+  /** My latest order still waiting for its online payment (shown with "Pay now"), or null */
+  waitingOrder: { _id: string; orderNumber: string; amountToPay: number; paymentDueAt?: Date } | null;
 }

@@ -240,8 +240,8 @@ const orderPaymentExpired = (order: { _id: Id; orderNumber: string; customerId: 
     type: NotificationType.order_cancelled,
     title: { fr: "Commande annulée", en: "Order cancelled" },
     body: {
-      fr: `Le paiement de la commande ${order.orderNumber} n'a pas été reçu en ${minutes} minutes. Elle a été annulée et les articles sont de retour dans votre panier.`,
-      en: `Payment for order ${order.orderNumber} was not received within ${minutes} minutes. It was cancelled and the items are back in your cart.`,
+      fr: `Le paiement de la commande ${order.orderNumber} n'a pas été reçu en ${minutes} minutes. Elle a été annulée ; vos articles sont dans votre panier.`,
+      en: `Payment for order ${order.orderNumber} was not received within ${minutes} minutes. It was cancelled; your items are in your cart.`,
     },
     data: { orderId: String(order._id), cancelledBy: "system" },
   });
