@@ -20,6 +20,8 @@ const storeFields = {
     .object({
       text: z.string().trim().max(200),
       city: z.string().trim().min(2).max(60),
+      // Picked from GET /towns; its name becomes `city`
+      townId: objectIdSchema,
       country: z.string().length(2).toUpperCase(),
       location: latLngSchema,
     })

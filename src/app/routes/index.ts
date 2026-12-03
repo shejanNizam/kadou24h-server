@@ -7,6 +7,10 @@ import { DeviceTokenRoutes } from "../modules/device_token/device_token.route";
 import { RiderProfileRoutes } from "../modules/rider_profile/rider_profile.route";
 import { SettingsRoutes } from "../modules/settings/settings.route";
 import { TransitStationRoutes } from "../modules/transit_station/transit_station.route";
+import { CarLinkRoutes } from "../modules/car_link/car_link.route";
+import { DeparturePointRoutes } from "../modules/departure_point/departure_point.route";
+import { DeliveryRouteRoutes } from "../modules/delivery_route/delivery_route.route";
+import { TownRoutes } from "../modules/town/town.route";
 import { UploadRoutes } from "../modules/upload/upload.route";
 import { UserRoutes } from "../modules/user/user.route";
 import { VendorProfileRoutes } from "../modules/vendor_profile/vendor_profile.route";
@@ -47,6 +51,10 @@ const moduleRoutes = [
   { path: "/addresses", route: AddressRoutes },
   { path: "/categories", route: CategoryRoutes },
   { path: "/transit-stations", route: TransitStationRoutes },
+  { path: "/towns", route: TownRoutes },
+  { path: "/car-links", route: CarLinkRoutes },
+  { path: "/departure-points", route: DeparturePointRoutes },
+  { path: "/delivery-quote", route: DeliveryRouteRoutes },
   { path: "/vendors", route: VendorProfileRoutes },
   { path: "/riders", route: RiderProfileRoutes },
   { path: "/vendor-rider-links", route: VendorRiderLinkRoutes },

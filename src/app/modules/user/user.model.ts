@@ -19,6 +19,7 @@ const addressSchema = new Schema<IUserAddress>(
     phone: { type: String, required: true, trim: true },
     region: { type: String, trim: true },
     city: { type: String, required: true, trim: true },
+    townId: { type: Schema.Types.ObjectId, ref: "Town" },
     commune: { type: String, trim: true },
     neighborhood: { type: String, trim: true },
     landmark: { type: String, trim: true },

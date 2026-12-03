@@ -9,6 +9,10 @@ import { SubOrder } from "../order/sub_order.model";
 import { DeliveryType } from "../order/order.interface";
 import { TransitStation } from "../transit_station/transit_station.model";
 import { VendorProfile } from "../vendor_profile/vendor_profile.model";
+import { DeparturePointServices } from "../departure_point/departure_point.service";
+import { Town } from "../town/town.model";
+import type { IOrder } from "../order/order.interface";
+import type { IVendorProfile } from "../vendor_profile/vendor_profile.interface";
 import {
   DeliveryStatus,
   EndpointKind,
@@ -31,6 +35,128 @@ const legFeesOf = async (subOrder: ISubOrder, stationPickup: boolean) => {
   const firstMile = Math.min(intercity?.firstMileFee ?? 10000, subOrder.deliveryFee);
   const lastMile = stationPickup ? 0 : Math.min(intercity?.lastMileFee ?? 10000, subOrder.deliveryFee - firstMile);
   return { firstMile, lastMile, lineHaul: Math.max(0, subOrder.deliveryFee - firstMile - lastMile) };
+};
+
+interface Endpoint {
+  kind: EndpointKind;
+  refId: Types.ObjectId;
+  name: string;
+  location: [number, number];
+  addressText?: string;
+  phone?: string;
+}
+
+/**
+ * Where cars between two towns stop in `townId`: its departure point for `otherTownId` (cars
+ * arrive where they leave from), else its general one, else the town centre. Internal: the
+ * riders and drivers see it, customers never do.
+ */
+const stationIn = async (townId: Types.ObjectId, otherTownId: Types.ObjectId): Promise<Endpoint> => {
+  const point = await DeparturePointServices.departurePointFor(String(townId), String(otherTownId));
+  const town = point?.location ? null : await Town.findById(townId, { name: 1, center: 1 }).lean();
+  return {
+    kind: EndpointKind.station,
+    refId: (point?._id ?? townId) as Types.ObjectId,
+    name: point?.name ?? town?.name ?? "",
+    location: (point?.location?.coordinates ?? town?.center?.coordinates ?? [-13.6785, 9.537]) as [number, number],
+    addressText: point ? [point.landmark, town?.name].filter(Boolean).join(" · ") : town?.name,
+  };
+};
+
+/**
+ * Delivery to another town v2 (client, 2026-12-03): one leg per step of the route kept at
+ * checkout, 1 to 3 legs. Moto to the departure point (when the store's town has motos; else the
+ * store brings the parcel there and gives it to the car driver with the pickup code), one or two
+ * cars (a change of car at a hub is a driver-to-driver handover with the code), then a moto to
+ * the door, or the last driver hands it to the customer, who collects it in that town.
+ */
+const createRouteLegs = async (subOrder: ISubOrder, order: IOrder, vendor: IVendorProfile) => {
+  const route = subOrder.route!;
+  const isCod = order.paymentMethod === "cod";
+  const vendorCoords = (vendor.address?.location?.coordinates || [-13.6785, 9.537]) as [number, number];
+  const customer: Endpoint = {
+    kind: EndpointKind.customer,
+    refId: order.customerId,
+    name: order.addressSnapshot.fullName,
+    location: order.addressSnapshot.location.coordinates as [number, number],
+    addressText: `${order.addressSnapshot.city}, ${order.addressSnapshot.neighborhood || order.addressSnapshot.landmark || ""}`,
+    phone: order.addressSnapshot.phone,
+  };
+
+  let at: Endpoint = {
+    kind: EndpointKind.vendor,
+    refId: vendor._id as Types.ObjectId,
+    name: vendor.storeName || "Store",
+    location: vendorCoords,
+    addressText: vendor.address?.text || vendor.address?.city || "",
+    phone: vendor.businessPhone,
+  };
+  const specs: { legType: LegType; from: Endpoint; to: Endpoint; fee: number }[] = [];
+
+  for (const [i, step] of route.steps.entries()) {
+    const last = i === route.steps.length - 1;
+    if (step.kind === "moto" && specs.length === 0) {
+      // First moto: store → where the cars for the next town leave
+      const car = route.steps[i + 1];
+      const to = await stationIn(step.fromTownId, car.toTownId);
+      specs.push({ legType: LegType.first_mile, from: at, to, fee: step.fee });
+      at = to;
+    } else if (step.kind === "car") {
+      // A store without motos brings the parcel to the departure point itself
+      const from =
+        at.kind === EndpointKind.vendor
+          ? await stationIn(step.fromTownId, step.toTownId).then((p) => ({ ...at, location: p.location, addressText: [p.name, p.addressText].filter(Boolean).join(" · ") }))
+          : at;
+      const arrival = await stationIn(step.toTownId, step.fromTownId);
+      // Collected: the last driver hands it to the customer in that town
+      const to = last ? { ...customer, location: arrival.location, addressText: step.toName } : arrival;
+      specs.push({ legType: LegType.line_haul, from, to, fee: step.fee });
+      at = to;
+    } else {
+      // Last moto: arrival point → the door
+      specs.push({ legType: LegType.last_mile, from: at, to: customer, fee: step.fee });
+      at = customer;
+    }
+  }
+
+  const legs: IDelivery[] = [];
+  for (const [i, spec] of specs.entries()) {
+    const pickup = await generatePinPair();
+    const handover = await generatePinPair();
+    legs.push(
+      await Delivery.create({
+        subOrderId: subOrder._id,
+        orderId: order._id,
+        legNumber: i + 1,
+        legType: spec.legType,
+        fromKind: spec.from.kind,
+        fromRefId: spec.from.refId,
+        fromName: spec.from.name,
+        fromLocation: { type: "Point", coordinates: spec.from.location },
+        fromAddressText: spec.from.addressText,
+        fromPhone: spec.from.phone,
+        toKind: spec.to.kind,
+        toRefId: spec.to.refId,
+        toName: spec.to.name,
+        toLocation: { type: "Point", coordinates: spec.to.location },
+        toAddressText: spec.to.addressText,
+        toPhone: spec.to.phone,
+        status: DeliveryStatus.pending_assignment,
+        fee: spec.fee,
+        pickupPin: pickup.pin,
+        pickupPinHash: pickup.hash,
+        handoverPin: handover.pin,
+        handoverPinHash: handover.hash,
+        // Cash on delivery: whoever hands it to the customer collects
+        collectsCash: isCod && spec.to.kind === EndpointKind.customer,
+      }),
+    );
+  }
+  if (legs.length) {
+    subOrder.currentLegId = legs[0]._id as Types.ObjectId;
+    await subOrder.save();
+  }
+  return legs;
 };
 
 /**
@@ -63,7 +189,9 @@ const createDeliveryLegsForSubOrder = async (
 
   const createdLegs: IDelivery[] = [];
 
-  if (order.deliveryType === DeliveryType.local) {
+  if (subOrder.route && !subOrder.route.local) return createRouteLegs(subOrder, order, vendor);
+
+  if (order.deliveryType === DeliveryType.local || subOrder.route?.local) {
     // 1 Local Leg
     const pickupPin = await generatePinPair();
     const handoverPin = await generatePinPair();

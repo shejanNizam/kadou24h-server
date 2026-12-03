@@ -17,6 +17,7 @@ const addressSnapshotSchema = z.object({
     lat: z.number().min(-90).max(90),
     lng: z.number().min(-180).max(180),
   }),
+  townId: z.string().regex(/^[0-9a-fA-F]{24}$/).optional(),
   placePhoto: z
     .object({
       url: z.string().url(),
@@ -40,11 +41,13 @@ const checkoutSummarySchema = z.object({
       .regex(/^[0-9a-fA-F]{24}$/)
       .optional(),
     addressSnapshot: addressSnapshotSchema.optional(),
-    deliveryType: z.nativeEnum(DeliveryType),
+    // Older app versions; without it the server decides the delivery per store (v2)
+    deliveryType: z.nativeEnum(DeliveryType).optional(),
     destinationStationId: z
       .string()
       .regex(/^[0-9a-fA-F]{24}$/)
       .optional(),
+    receive: z.enum(["home", "pickup"]).optional(),
     specialInstructions: z.string().optional(),
     paymentMethod: z.nativeEnum(PaymentMethod),
     couponCode: z.string().trim().max(30).optional(),
@@ -66,11 +69,13 @@ const placeOrderSchema = z.object({
       .regex(/^[0-9a-fA-F]{24}$/)
       .optional(),
     addressSnapshot: addressSnapshotSchema.optional(),
-    deliveryType: z.nativeEnum(DeliveryType),
+    // Older app versions; without it the server decides the delivery per store (v2)
+    deliveryType: z.nativeEnum(DeliveryType).optional(),
     destinationStationId: z
       .string()
       .regex(/^[0-9a-fA-F]{24}$/)
       .optional(),
+    receive: z.enum(["home", "pickup"]).optional(),
     specialInstructions: z.string().optional(),
     paymentMethod: z.nativeEnum(PaymentMethod),
     couponCode: z.string().trim().max(30).optional(),

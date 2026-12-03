@@ -5,6 +5,37 @@ export enum DeliveryType {
   local = "local",
   intercity = "intercity",
   station_pickup = "station_pickup",
+  // Delivery to another town v2 (client, 2026-12-03): the server decides per store, each
+  // sub-order keeps its `route`. The three above are older orders (and older app versions).
+  town_route = "town_route",
+}
+
+/** What the customer asked for, once for the whole order (v2) */
+export type ReceiveChoice = "home" | "pickup";
+
+/** How a sub-order's parcel reaches the customer, fixed at checkout (v2) */
+export interface ISubOrderRoute {
+  /** Same town with motos: one moto leg, as always */
+  local: boolean;
+  receive: "home" | "pickup_point" | "pickup_store";
+  /** The towns the parcel goes through, the store's first (customers see these, never stations) */
+  towns: { townId: Types.ObjectId; name: string }[];
+  steps: {
+    kind: "moto" | "car";
+    fromTownId: Types.ObjectId;
+    toTownId: Types.ObjectId;
+    fromName: string;
+    toName: string;
+    /** GNF: what the partner of this step earns */
+    fee: number;
+    hours?: number;
+  }[];
+  total: number;
+  estimatedHours?: number;
+  /** Where the customer collects the parcel (receive ≠ home) */
+  pickupTown?: { townId: Types.ObjectId; name: string };
+  /** Longer than 3 steps: collected before the customer's town */
+  shortened: boolean;
 }
 
 export enum PaymentMethod {
@@ -61,6 +92,8 @@ export interface IAddressSnapshot {
   directions?: string;
   location: IGeoPoint;
   placePhoto?: IFileRef;
+  /** The town of the address (v2); older snapshots have none */
+  townId?: Types.ObjectId;
 }
 
 export interface ISubOrderItem {
@@ -127,6 +160,8 @@ export interface ISubOrderInitial {
   deliveryFee: number;
   /** Another city: the fare shared moto → bus → moto, fixed at checkout (client, 2026-11-25) */
   legFees?: { firstMile: number; lineHaul: number; lastMile: number };
+  /** v2 (town_route orders): the route and who gets what; the legs are built from it */
+  route?: ISubOrderRoute;
   discountShare: number;
   total: number;
   commissionRate: number;
@@ -157,6 +192,8 @@ export interface IOrderInitial {
   addressSnapshot: IAddressSnapshot;
   deliveryType: DeliveryType;
   destinationStationId?: Types.ObjectId;
+  /** v2: "home" or "pickup", asked once (each store part may still be collected, see its route) */
+  receive?: ReceiveChoice;
   specialInstructions?: string;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
@@ -197,16 +234,20 @@ export interface ICheckoutItemInput {
 }
 
 // Address typed in at checkout (location as { lat, lng }, like every API input)
-export interface IAddressSnapshotInput extends Omit<IAddressSnapshot, "location"> {
+export interface IAddressSnapshotInput extends Omit<IAddressSnapshot, "location" | "townId"> {
   location: { lat: number; lng: number };
+  townId?: string;
 }
 
 export interface ICheckoutSummaryInput {
   items?: ICheckoutItemInput[];
   addressId?: string;
   addressSnapshot?: IAddressSnapshotInput;
-  deliveryType: DeliveryType;
+  /** Older app versions only; without it (v2) the server decides per store from the towns */
+  deliveryType?: DeliveryType;
   destinationStationId?: string;
+  /** v2: to the door when possible, or collected */
+  receive?: ReceiveChoice;
   specialInstructions?: string;
   paymentMethod: PaymentMethod;
   /** Promo code typed at checkout */

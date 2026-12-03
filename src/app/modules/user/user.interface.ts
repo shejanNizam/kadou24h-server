@@ -71,6 +71,8 @@ export interface IUserAddress {
   phone: string;
   region?: string;
   city: string;
+  /** The town of the delivery network (client, 2026-12-03); older addresses may not have one */
+  townId?: Types.ObjectId;
   commune?: string;
   neighborhood?: string;
   landmark?: string;

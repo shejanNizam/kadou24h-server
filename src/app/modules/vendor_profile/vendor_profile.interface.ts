@@ -20,6 +20,8 @@ export enum WeekDay {
 export interface IStoreAddress {
   text?: string;
   city?: string;
+  /** The store's town in the delivery network (client, 2026-12-03) */
+  townId?: Types.ObjectId;
   country: string;
   location?: IGeoPoint;
 }

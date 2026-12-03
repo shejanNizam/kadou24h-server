@@ -43,7 +43,12 @@ export const SYSTEM_SAFETY_WARNING =
 // all contact goes through this chat). A store shows as the store.
 const PARTICIPANT_FIELDS = "name avatar";
 
-type LeanParticipant = { userId: { _id: Types.ObjectId; name?: string; avatar?: unknown } | Types.ObjectId; mode: string; unreadCount: number; lastReadAt?: Date };
+interface LeanParticipant {
+  userId: { _id: Types.ObjectId; name?: string; avatar?: unknown } | Types.ObjectId;
+  mode: string;
+  unreadCount: number;
+  lastReadAt?: Date;
+}
 
 /**
  * Adds `peer` (the other person: display name, avatar, mode) and `myUnread`

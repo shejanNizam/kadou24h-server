@@ -47,6 +47,11 @@ export interface ISettingsInitial {
     lastMileFee: number; // GNF, the moto from the arrival station to the customer
     // The delivery address must be this close to the arrival station (else the parcel goes wrong)
     maxAddressKm: number;
+    // Delivery to another town v2 (client, 2026-12-03): motos bring parcels to the door only
+    // this close to the centre of a town with motos; further, the customer collects
+    homeDeliveryKm: number;
+    // A parcel waiting to be collected this many days: the customer is reminded, the team sees it
+    pickupReminderDays: number;
   };
 
   // Moto-taxi (A → B): Kadou24h suggests the price, riders may ask more, paid in cash to the rider

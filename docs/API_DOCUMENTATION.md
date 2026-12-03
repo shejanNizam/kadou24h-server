@@ -1506,6 +1506,19 @@ const socket = io("http://localhost:5000", { auth: { token: accessToken } });
 
 ## Changelog
 
+### Car links, departure points and the delivery quote (2026-12-03), step 2 of delivery to another town
+Plan: `docs/INTERCITY_PLAN.md` §4. Checkout and orders don't use it yet (step 3).
+- `/car-links` (admin): `GET` (`townId` filter; both towns filled in), `POST { townA, townB, price, estimatedHours? }`, `PATCH /:id { price, estimatedHours (null clears), isActive }`, `DELETE /:id`. One link per pair whatever the order, same price both ways. Errors `CAR_LINK_SAME_TOWN`, `CAR_LINK_EXISTS {from,to}` (409), `CAR_LINK_NOT_FOUND`.
+- `/departure-points` (admin, never shown to customers): `GET` (`townId`), `POST { townId, toTownId?, name, landmark?, location? }`, `PATCH /:id` (`toTownId: null` = every destination, `location: null` = no GPS), `DELETE /:id`. Errors `DEPARTURE_POINT_SAME_TOWN`, `DEPARTURE_POINT_NOT_FOUND`.
+- `GET /delivery-quote?vendorId=|fromTownId=&townId=&lat=&lng=` (public): `{ from, to: { _id, name, homeDelivery }, options: [{ receive: home | pickup_point | pickup_store, towns: [name], steps: [{ kind: moto | car, from, to, fee }], total, estimatedHours?, pickupTown?, shortened, approximate?, distanceKm? }] }`. Two options when a moto can bring it to the door (home first), else one. Route: fewest cars then cheapest over active links, at most 3 steps (motos + cars); a moto at the start only if the store's town has motos; at the door only within `intercity.homeDeliveryKm` of the town centre (`lat`/`lng` given). Same town: the usual moto delivery, or `pickup_store` (free) in a town without motos. Errors `NO_ROUTE_TO_TOWN {town}`, `STORE_TOWN_UNKNOWN {store}` (store without a town or a matching typed city), `TOWN_UNAVAILABLE`.
+- Settings `intercity.homeDeliveryKm` (default 10) and `intercity.pickupReminderDays` (default 3), also in `GET /settings/public`.
+
+### Towns of the delivery network (2026-12-03), step 1 of delivery to another town
+Plan: `docs/INTERCITY_PLAN.md`. Nothing about orders changes yet.
+- New module `/towns`: `GET /towns` (public; `region`, `kind`, `search` ignore accents), `GET /towns/nearest?lat=&lng=` (public; `{ ...town, distanceKm } | null`), `GET /towns/admin`, `POST /towns`, `PATCH /towns/:id`, `POST /towns/import-reference` (admin; adds the 8 regional capitals and the prefectures of Guinea that are missing, `{ added, skipped }`; towns already there are untouched).
+- Town: `{ _id, name, region (one of the 8), kind: region_capital | prefecture | sub_prefecture, parentTownId? (a sub-prefecture's prefecture, same region), center: { lat, lng } (approximate), homeDelivery, isActive }`. Never deleted: switch `isActive` off. Errors `TOWN_NOT_FOUND`, `TOWN_UNAVAILABLE`, `TOWN_NAME_TAKEN {name}`, `TOWN_PARENT_INVALID`.
+- Addresses (`POST/PATCH /addresses`) and the store address (`PUT /vendors/me/application`, `PATCH /vendors/me`) accept `townId`; the town's name (and region, for addresses) replace `city`. Without `townId` (older apps), a typed `city` that is exactly one active town's name gets that town. `POST /addresses` needs `townId` or `city`.
+
 ### Cart kept until paid, ride answer time 90 s, assistant "Elhadji" (2026-12-02)
 - **Cart (client):** placing an order from the cart (`POST /orders` without `items`) no longer empties it. The items leave the cart when the payment is confirmed (the paid parts only). The order is saved with `cartSource: "cart"` (`"direct"` when `items` is sent; absent on older orders).
 - While it waits for payment, `GET /cart` returns `waitingOrder: { _id, orderNumber, amountToPay, paymentDueAt } | null` (cash on delivery: `amountToPay` = the fees). The stock that order holds counts as the customer's own: the cart and `checkout-summary` never show those items out of stock.

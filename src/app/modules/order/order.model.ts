@@ -20,6 +20,7 @@ export const addressSnapshotSchema = new Schema<IAddressSnapshot>(
     directions: { type: String, trim: true },
     location: { type: geoPointSchema, required: true },
     placePhoto: { type: fileRefSchema },
+    townId: { type: Schema.Types.ObjectId, ref: "Town" },
   },
   { _id: false },
 );
@@ -51,6 +52,7 @@ const orderSchema = new Schema<IOrder>(
       type: Schema.Types.ObjectId,
       ref: "TransitStation",
     },
+    receive: { type: String, enum: ["home", "pickup"] },
     specialInstructions: {
       type: String,
       trim: true,

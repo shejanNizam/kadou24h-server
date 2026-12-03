@@ -16,6 +16,7 @@ const vendorProfileSchema = new Schema<IVendorProfile>(
     address: {
       text: { type: String, trim: true },
       city: { type: String, trim: true },
+      townId: { type: Schema.Types.ObjectId, ref: "Town" },
       country: { type: String, default: "GN" },
       location: { type: geoPointSchema },
     },

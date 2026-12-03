@@ -2,10 +2,11 @@ import httpStatus from "http-status";
 import { ILatLng } from "../../interfaces/common.types";
 import AppError from "../../errorHelpers/AppError";
 import { fromGeoPoint, toGeoPoint } from "../../utils/commonSchemas";
+import { TownServices } from "../town/town.service";
 import { IUserAddress, MAX_ADDRESSES } from "../user/user.interface";
 import { User } from "../user/user.model";
 
-type AddressInput = Partial<Omit<IUserAddress, "location" | "_id">> & { location?: ILatLng };
+type AddressInput = Partial<Omit<IUserAddress, "location" | "_id" | "townId">> & { location?: ILatLng; townId?: string };
 
 const loadAddresses = async (userId: string) => {
   const user = await User.findOne({ _id: userId, isDeleted: false }).select("addresses");
@@ -36,8 +37,12 @@ const createAddress = async (userId: string, payload: AddressInput) => {
   const makeDefault = payload.isDefault === true || addresses.length === 0;
   if (makeDefault) addresses.forEach((a) => (a.isDefault = false));
 
+  const town = await TownServices.townFields(payload);
   addresses.push({
     ...payload,
+    ...town,
+    city: town.city ?? (payload.city as string),
+    townId: town.townId,
     location: toGeoPoint(payload.location as ILatLng),
     isDefault: makeDefault,
   });
@@ -51,8 +56,13 @@ const updateAddress = async (userId: string, addressId: string, payload: Address
   const address = addresses.id(addressId);
   if (!address) throw new AppError(httpStatus.NOT_FOUND, "ADDRESS_NOT_FOUND");
 
-  const { location, isDefault, ...rest } = payload;
+  const { location, isDefault, townId, ...rest } = payload;
   address.set(rest);
+  // A new town (picker) or a new typed city: the address's town follows
+  if (townId || rest.city) {
+    const town = await TownServices.townFields({ townId, city: rest.city, region: rest.region });
+    address.set({ ...town, townId: town.townId ?? undefined });
+  }
   if (location) address.location = toGeoPoint(location);
   if (isDefault === true) {
     addresses.forEach((a) => (a.isDefault = String(a._id) === addressId));

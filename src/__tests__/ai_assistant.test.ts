@@ -22,7 +22,7 @@ const settings: AssistantSettings = {
   withdrawalFees: [{ method: PayoutMethodType.orange_money, type: "percent", value: 1.5 }],
   pricing: { jobPublishFee: 5000, cvUnlockFee: 5000, spontaneousApplicationFee: 2000 },
   orders: { acceptMinutes: 480 },
-  intercity: { firstMileFee: 10000, lastMileFee: 10000, maxAddressKm: 30 },
+  intercity: { firstMileFee: 10000, lastMileFee: 10000, maxAddressKm: 30, homeDeliveryKm: 10, pickupReminderDays: 3 },
   rides: {
     enabled: true,
     baseFare: 3000,

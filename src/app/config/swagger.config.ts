@@ -550,6 +550,22 @@ const options: swaggerJsdoc.Options = {
         description: "[Rider] Screens: Become a Delivery Partner Wizard (Moto/Transit), Rider Profile & Vehicle Info",
       },
       {
+        name: "Town",
+        description: "[All] Towns of the delivery network (regions, prefectures): address and store town pickers; admin list",
+      },
+      {
+        name: "Car link",
+        description: "[Admin] Direct cars between towns, one price both ways: the routes to another town are built from them",
+      },
+      {
+        name: "Departure point",
+        description: "[Admin] Where the cars leave from in each town (internal, never shown to customers)",
+      },
+      {
+        name: "Delivery quote",
+        description: "[All] How a store's parcel reaches the customer's town, and its price (product page, checkout)",
+      },
+      {
         name: "Transit Station",
         description: "[Rider & Customer] Screens: Bus Stations for Intercity Transit Delivery",
       },

@@ -2376,6 +2376,234 @@ const run = async () => {
   r = await call("POST", "/auth/register", { name: "Langue", phone: "12", password: "abc" }, null, { "Accept-Language": "fr", "X-Forwarded-For": "10.204.0.2" });
   check("i18n: schema messages are translated (password length from the rule)", r.status === 400 && r.body.errorSources?.some((e) => e.message === "Le mot de passe doit contenir au moins 8 caractères."), brief(r));
 
+  // ── Towns of the delivery network (client, 2026-12-03) ──
+  r = await call("GET", "/towns");
+  check("towns: none before the team imports them", ok(r) && r.body.data?.length === 0, brief(r));
+  r = await call("POST", "/towns/import-reference", null, C.token);
+  check("towns: a customer can't import the reference list", r.status === 403, brief(r));
+  r = await call("POST", "/towns/import-reference", null, admin);
+  check("towns: admin imports the 8 capitals + 26 prefectures", ok(r) && r.body.data?.added === 34 && r.body.data?.skipped === 0, brief(r));
+  r = await call("POST", "/towns/import-reference", null, admin);
+  check("towns: importing again adds nothing", ok(r) && r.body.data?.added === 0 && r.body.data?.skipped === 34, brief(r));
+  r = await call("GET", "/towns");
+  const towns = r.body.data ?? [];
+  const townNamed = (name) => towns.find((t) => t.name === name);
+  const capitals = towns.filter((t) => t.kind === "region_capital");
+  check("towns: public list, 8 regional capitals with home delivery", towns.length === 34 && capitals.length === 8 && capitals.every((t) => t.homeDelivery) && townNamed("Koubia")?.homeDelivery === false, JSON.stringify(capitals.map((t) => t.name)));
+  check("towns: the search key and GeoJSON stay inside", towns.every((t) => t.nameKey === undefined && typeof t.center?.lat === "number"), JSON.stringify(towns[0]));
+  r = await call("GET", "/towns?search=nzerekore");
+  check("towns: search ignores accents and punctuation", r.body.data?.length === 1 && r.body.data[0].name === "N'Zérékoré", brief(r));
+  r = await call("GET", "/towns/nearest?lat=11.33&lng=-12.28");
+  check("towns: a pin in Labé suggests Labé", r.body.data?.name === "Labé" && r.body.data?.distanceKm < 5, brief(r));
+  r = await call("GET", "/towns/nearest?lat=abc&lng=-12.28");
+  check("towns: nearest needs a real position", r.status === 400, brief(r));
+  const labe = townNamed("Labé");
+  const sub = { name: "Tountouroun", region: "Labé", kind: "sub_prefecture", center: { lat: 11.38, lng: -12.17 } };
+  r = await call("POST", "/towns", sub, admin);
+  check("towns: a sub-prefecture needs its prefecture", r.status === 400 && r.body.code === "TOWN_PARENT_INVALID", brief(r));
+  r = await call("POST", "/towns", { ...sub, parentTownId: townNamed("Kankan")._id }, admin);
+  check("towns: …from its own region", r.status === 400 && r.body.code === "TOWN_PARENT_INVALID", brief(r));
+  r = await call("POST", "/towns", { ...sub, parentTownId: labe._id }, admin);
+  check("towns: admin adds a sub-prefecture (off for home delivery by default)", r.status === 201 && r.body.data?.homeDelivery === false, brief(r));
+  const tountouroun = r.body.data?._id;
+  r = await call("POST", "/towns", { ...sub, name: "TOUNTOUROUN", parentTownId: labe._id }, admin);
+  check("towns: no second town with the same name in a region", r.status === 409 && r.body.code === "TOWN_NAME_TAKEN", brief(r));
+
+  const TW = await signup("Town Buyer", `+22464${stamp}1`);
+  const townAddress = { fullName: "Town Buyer", phone: `+22464${stamp}1`, neighborhood: "Daka", location: { lat: 11.32, lng: -12.29 } };
+  r = await call("POST", "/addresses", townAddress, TW.token);
+  check("address: needs a town (or a typed city)", r.status === 400, brief(r));
+  r = await call("POST", "/addresses", { ...townAddress, townId: labe._id, city: "Ailleurs" }, TW.token);
+  check("address: the picked town gives the city and region", ok(r) && r.body.data?.townId === labe._id && r.body.data?.city === "Labé" && r.body.data?.region === "Labé", brief(r));
+  const townAddressId = r.body.data?._id;
+  r = await call("POST", "/addresses", { ...townAddress, city: "LABE" }, TW.token);
+  check("address: an older app's typed city finds its town", ok(r) && r.body.data?.townId === labe._id && r.body.data?.city === "LABE", brief(r));
+  r = await call("POST", "/addresses", { ...townAddress, city: "Quelque part" }, TW.token);
+  check("address: an unknown typed city is kept, without a town", ok(r) && r.body.data?.townId === undefined && r.body.data?.city === "Quelque part", brief(r));
+  r = await call("PATCH", `/addresses/${townAddressId}`, { townId: tountouroun }, TW.token);
+  check("address: changing the town changes the city", ok(r) && r.body.data?.townId === tountouroun && r.body.data?.city === "Tountouroun", brief(r));
+  r = await call("PATCH", `/towns/${tountouroun}`, { isActive: false }, admin);
+  check("towns: admin switches a town off", ok(r) && r.body.data?.isActive === false, brief(r));
+  r = await call("GET", "/towns");
+  const adminTowns = await call("GET", "/towns/admin", null, admin);
+  check("towns: a town switched off leaves the public list only", !r.body.data?.some((t) => t._id === tountouroun) && adminTowns.body.data?.some((t) => t._id === tountouroun), brief(adminTowns));
+  r = await call("POST", "/addresses", { ...townAddress, townId: tountouroun }, TW.token);
+  check("address: a town switched off can't be picked", r.status === 400 && r.body.code === "TOWN_UNAVAILABLE", brief(r));
+  r = await call("PATCH", "/vendors/me", { address: { townId: townNamed("Conakry")._id } }, V.token);
+  check("store: the town of the store is saved with its name", ok(r) && r.body.data?.address?.townId === townNamed("Conakry")._id && r.body.data?.address?.city === "Conakry" && Boolean(r.body.data?.address?.location), brief(r));
+
+  // ── Car links, departure points and the delivery quote (client, 2026-12-03) ──
+  const [conakryT, koubiaT, maliT, kankanT] = ["Conakry", "Koubia", "Mali", "Kankan"].map((name) => townNamed(name));
+  const link = (a, b, price, estimatedHours) => call("POST", "/car-links", { townA: a._id, townB: b._id, price, estimatedHours }, admin);
+  r = await call("POST", "/car-links", { townA: conakryT._id, townB: labe._id, price: 40000 }, C.token);
+  check("car links: a customer can't add one", r.status === 403, brief(r));
+  r = await link(conakryT, labe, 40000, 10);
+  check("car links: admin adds Conakry – Labé", r.status === 201 && r.body.data?.price === 40000, brief(r));
+  const conakryLabe = r.body.data?._id;
+  r = await link(labe, conakryT, 30000);
+  check("car links: the same pair the other way round is refused", r.status === 409 && r.body.code === "CAR_LINK_EXISTS", brief(r));
+  r = await link(labe, labe, 30000);
+  check("car links: a link joins two towns", r.status === 400 && r.body.code === "CAR_LINK_SAME_TOWN", brief(r));
+  r = await link(labe, maliT, 500);
+  check("car links: a price under 1 000 GNF is refused", r.status === 400, brief(r));
+  await link(labe, koubiaT, 15000, 3);
+  await link(labe, maliT, 15000, 4);
+  r = await call("GET", `/car-links?townId=${labe._id}`, null, admin);
+  check("car links: list of a town with both names", ok(r) && r.body.data?.length === 3 && r.body.data.every((l) => l.townA?.name && l.townB?.name), brief(r));
+
+  const { intercity: ic } = (await call("GET", "/settings/public")).body.data;
+  check("settings: home delivery 10 km and reminder 3 days by default", ic?.homeDeliveryKm === 10 && ic?.pickupReminderDays === 3, JSON.stringify(ic));
+  const motos = ic.firstMileFee + ic.lastMileFee;
+  const nearLabe = "&lat=11.32&lng=-12.29";
+  const farFromLabe = "&lat=11.6&lng=-12.05";
+  const quote = (query) => call("GET", `/delivery-quote?${query}`);
+  const stepsOf = (o) => o?.steps?.map((s) => s.kind).join(",");
+
+  r = await quote(`vendorId=${vendorId}&townId=${labe._id}${nearLabe}`);
+  let [homeOpt, pickupOpt] = r.body.data?.options ?? [];
+  check(
+    "quote: Conakry store → Labé, to the door: moto, car, moto",
+    ok(r) && r.body.data.from?.name === "Conakry" && homeOpt?.receive === "home" && stepsOf(homeOpt) === "moto,car,moto" && homeOpt.total === 40000 + motos && homeOpt.estimatedHours === 10,
+    brief(r),
+  );
+  check("quote: …or collected in Labé, without the last moto", pickupOpt?.receive === "pickup_point" && pickupOpt.pickupTown === "Labé" && pickupOpt.total === 40000 + ic.firstMileFee, JSON.stringify(pickupOpt));
+  check("quote: customers see towns, never stations", JSON.stringify(r.body.data).indexOf("departure") === -1 && homeOpt?.towns?.join() === "Conakry,Labé", JSON.stringify(homeOpt));
+  r = await quote(`vendorId=${vendorId}&townId=${labe._id}${farFromLabe}`);
+  check("quote: an address 30 km from Labé is collected, not delivered", ok(r) && r.body.data.options.length === 1 && r.body.data.options[0].receive === "pickup_point", brief(r));
+  r = await call("PATCH", "/settings", { intercity: { homeDeliveryKm: 50 } }, admin);
+  r = await quote(`vendorId=${vendorId}&townId=${labe._id}${farFromLabe}`);
+  check("quote: the team widens home delivery to 50 km", ok(r) && r.body.data.options[0]?.receive === "home", brief(r));
+  await call("PATCH", "/settings", { intercity: { homeDeliveryKm: 10 } }, admin);
+
+  r = await quote(`vendorId=${vendorId}&townId=${koubiaT._id}`);
+  [homeOpt] = r.body.data?.options ?? [];
+  check(
+    "quote: Conakry → Koubia goes through Labé and is collected in Koubia",
+    ok(r) && r.body.data.options.length === 1 && homeOpt?.receive === "pickup_point" && homeOpt.pickupTown === "Koubia" && homeOpt.towns?.join() === "Conakry,Labé,Koubia" && stepsOf(homeOpt) === "moto,car,car",
+    brief(r),
+  );
+  r = await quote(`fromTownId=${koubiaT._id}&townId=${maliT._id}`);
+  check("quote: Koubia → Mali (no direct car): two cars through Labé, the store brings it", ok(r) && stepsOf(r.body.data.options[0]) === "car,car" && r.body.data.options[0].total === 30000, brief(r));
+  r = await quote(`fromTownId=${koubiaT._id}&townId=${koubiaT._id}`);
+  check("quote: same town without motos: collected at the store, free", ok(r) && r.body.data.options[0]?.receive === "pickup_store" && r.body.data.options[0].total === 0, brief(r));
+  r = await quote(`vendorId=${vendorId}&townId=${conakryT._id}&lat=9.6&lng=-13.6`);
+  check("quote: same town with motos: the usual moto delivery, priced by distance", ok(r) && r.body.data.options.length === 1 && stepsOf(r.body.data.options[0]) === "moto" && r.body.data.options[0].total > 0 && r.body.data.options[0].approximate === false, brief(r));
+  r = await call("GET", `/delivery-quote?vendorId=${vendorId}&townId=${kankanT._id}`, null, null, { "Accept-Language": "fr" });
+  check("quote: no car to Kankan yet", r.status === 400 && r.body.code === "NO_ROUTE_TO_TOWN" && /Kankan/.test(r.body.message), brief(r));
+  r = await quote(`townId=${labe._id}`);
+  check("quote: needs a store or a departure town", r.status === 400, brief(r));
+
+  r = await call("PATCH", `/car-links/${conakryLabe}`, { isActive: false }, admin);
+  r = await quote(`vendorId=${vendorId}&townId=${labe._id}`);
+  check("car links: a link switched off is not used", r.status === 400 && r.body.code === "NO_ROUTE_TO_TOWN", brief(r));
+  r = await call("PATCH", `/car-links/${conakryLabe}`, { isActive: true, price: 45000 }, admin);
+  r = await quote(`vendorId=${vendorId}&townId=${labe._id}${nearLabe}`);
+  check("car links: a new price shows at once", ok(r) && r.body.data.options[0]?.total === 45000 + motos, brief(r));
+
+  r = await call("POST", "/departure-points", { townId: conakryT._id, toTownId: labe._id, name: "Gare de Bambeto", landmark: "Près du rond-point" }, admin);
+  check("departure points: admin adds where the cars for Labé leave", r.status === 201 && r.body.data?.location === undefined, brief(r));
+  const bambeto = r.body.data?._id;
+  r = await call("POST", "/departure-points", { townId: conakryT._id, toTownId: conakryT._id, name: "Ailleurs" }, admin);
+  check("departure points: the destination is another town", r.status === 400 && r.body.code === "DEPARTURE_POINT_SAME_TOWN", brief(r));
+  r = await call("GET", "/departure-points", null, C.token);
+  check("departure points: hidden from customers", r.status === 403, brief(r));
+  r = await call("GET", `/departure-points?townId=${conakryT._id}`, null, admin);
+  check("departure points: list with the town names", ok(r) && r.body.data?.[0]?.townId?.name === "Conakry" && r.body.data[0].toTownId?.name === "Labé", brief(r));
+  r = await call("PATCH", `/departure-points/${bambeto}`, { location: { lat: 9.6, lng: -13.62 }, toTownId: null }, admin);
+  check("departure points: GPS added later, serves every destination", ok(r) && r.body.data?.location?.lat === 9.6 && !r.body.data?.toTownId, brief(r));
+  r = await call("DELETE", `/departure-points/${bambeto}`, null, admin);
+  check("departure points: admin removes one", ok(r), brief(r));
+
+  // ── Checkout v2: the server decides each store's route (client, 2026-12-03) ──
+  const LB = await signup("Labe Buyer", `+22464${stamp}2`);
+  const addr = async (extra) => (await call("POST", "/addresses", { fullName: "Labe Buyer", phone: `+22464${stamp}2`, neighborhood: "Daka", ...extra }, LB.token)).body.data?._id;
+  const inLabe = await addr({ townId: labe._id, location: { lat: 11.32, lng: -12.29 } });
+  const inKoubia = await addr({ townId: koubiaT._id, location: { lat: 11.58, lng: -11.9 } });
+  const inKankan = await addr({ townId: kankanT._id, location: { lat: 10.38, lng: -9.3 } });
+  // Saved before the town list: a typed city nobody knows, but the pin is in Labé
+  const oldLabe = await addr({ city: "Chez moi", location: { lat: 11.33, lng: -12.27 } });
+  const v2 = (addressId, extra = {}) => ({ items: [{ productId, qty: 1 }], addressId, paymentMethod: "orange_money", ...extra });
+
+  r = await call("POST", "/orders/checkout-summary", v2(inLabe), LB.token);
+  let part = r.body.data?.vendorSplits?.[0];
+  check(
+    "checkout v2: no delivery type from the app, the server routes Conakry → Labé to the door",
+    ok(r) && r.body.data.deliveryType === "town_route" && r.body.data.customerTown?.name === "Labé" && part?.route?.receive === "home" && part.route.steps.map((s) => s.kind).join() === "moto,car,moto" && part.deliveryFee === 45000 + motos,
+    brief(r) + JSON.stringify(part?.route),
+  );
+  check(
+    "checkout v2: both choices are priced, so the app asks once",
+    r.body.data?.receiveChoice === true && part?.deliveryOptions?.home === 45000 + motos && part.deliveryOptions.pickup === 45000 + ic.firstMileFee,
+    JSON.stringify(part?.deliveryOptions),
+  );
+  check("checkout v2: the route shows towns, never stations", part?.route?.towns?.map((t) => t.name).join() === "Conakry,Labé" && !JSON.stringify(part?.route).includes("Bambeto"), JSON.stringify(part?.route));
+  r = await call("POST", "/orders/checkout-summary", v2(inLabe, { receive: "pickup" }), LB.token);
+  part = r.body.data?.vendorSplits?.[0];
+  check("checkout v2: \"je récupère\" drops the last moto", ok(r) && part?.route?.receive === "pickup_point" && part.route.pickupTown?.name === "Labé" && part.deliveryFee === 45000 + ic.firstMileFee, brief(r));
+  r = await call("POST", "/orders/checkout-summary", v2(inKoubia), LB.token);
+  part = r.body.data?.vendorSplits?.[0];
+  check(
+    "checkout v2: Koubia (no motos) is collected there, whatever was asked",
+    ok(r) && r.body.data.receiveChoice === false && part?.route?.receive === "pickup_point" && part.route.pickupTown?.name === "Koubia" && part.route.steps.map((s) => s.kind).join() === "moto,car,car",
+    brief(r),
+  );
+  r = await call("POST", "/orders/checkout-summary", v2(inKankan), LB.token);
+  check("checkout v2: no car to Kankan: the store part can't be ordered there", r.status === 400 && r.body.code === "NO_ROUTE_FROM_STORE", brief(r));
+  r = await call("POST", "/orders/checkout-summary", v2(oldLabe), LB.token);
+  check("checkout v2: an address saved before the town list gets the town of its pin", ok(r) && r.body.data.customerTown?.name === "Labé", brief(r));
+  r = await call("POST", "/orders/checkout-summary", { ...v2(inLabe), deliveryType: "local" }, LB.token);
+  check("checkout: older app versions keep their delivery types", ok(r) && r.body.data.deliveryType === "local" && !r.body.data.vendorSplits?.[0]?.route, brief(r));
+
+  const payOnline = async (placed, token) => {
+    const orderId = placed.body.data?.order?._id;
+    const p = await call("POST", "/payments/initiate", { purpose: "order", refId: orderId, method: "orange_money" }, token);
+    await webhook({ paymentId: p.body.data?._id, status: "success", amount: p.body.data?.amount });
+    return (await call("GET", `/orders/${orderId}`, null, token)).body.data;
+  };
+
+  // To the door in Labé, cash on delivery: moto, car, moto; the last rider collects the cash
+  r = await payFees(await call("POST", "/orders", { ...v2(inLabe), paymentMethod: "cod" }, LB.token), LB.token);
+  let routeSub = r.body.data?.subOrders?.[0];
+  check("order v2: placed with its route", ok(r) && r.body.data.order?.deliveryType === "town_route" && r.body.data.order.receive === "home" && routeSub?.route?.steps?.length === 3, brief(r));
+  let routeLegs = (await call("GET", `/orders/admin/${routeSub?.orderId}`, null, admin)).body.data?.subOrders?.[0]?.deliveries ?? [];
+  routeLegs.sort((a, b) => a.legNumber - b.legNumber);
+  check(
+    "order v2: one leg per step, each paid its step",
+    routeLegs.map((l) => l.legType).join() === "first_mile,line_haul,last_mile" && routeLegs.map((l) => l.fee).join() === routeSub.route.steps.map((s) => s.fee).join() && routeLegs.reduce((n, l) => n + l.fee, 0) === routeSub.deliveryFee,
+    JSON.stringify(routeLegs.map((l) => [l.legType, l.fee, l.fromKind, l.toKind])),
+  );
+  check("order v2: only the leg to the customer collects the cash", routeLegs.map((l) => l.collectsCash).join() === "false,false,true", JSON.stringify(routeLegs.map((l) => l.collectsCash)));
+  await call("POST", `/orders/${routeSub?.orderId}/cancel`, { reason: "Cleanup run" }, LB.token);
+
+  // Collected in Koubia, paid online: moto, car to Labé, car to Koubia handed to the customer
+  r = await call("POST", "/orders", v2(inKoubia, { receive: "pickup" }), LB.token);
+  const kbOrder = await payOnline(r, LB.token);
+  routeSub = kbOrder?.subOrders?.[0];
+  routeLegs = [...((await call("GET", `/orders/admin/${kbOrder.order._id}`, null, admin)).body.data?.subOrders?.[0]?.deliveries ?? [])].sort((a, b) => a.legNumber - b.legNumber);
+  check(
+    "order v2: Koubia pickup has a moto and two cars, the last one to the customer",
+    routeLegs.map((l) => `${l.legType}:${l.fromKind}>${l.toKind}`).join() === "first_mile:vendor>station,line_haul:station>station,line_haul:station>customer" && routeLegs[2]?.toAddressText === "Koubia",
+    JSON.stringify(routeLegs.map((l) => [l.legType, l.fromKind, l.toKind, l.toAddressText])),
+  );
+  check("order v2: the customer's code is the last driver's", Boolean(routeSub?.deliveryPin), JSON.stringify(Object.keys(routeSub ?? {})));
+  for (const status of ["accepted", "preparing", "ready_for_pickup"]) await call("PATCH", `/orders/vendor/sub-orders/${routeSub._id}/status`, { status }, V.token);
+  const [kb1, kb2, kb3] = routeLegs.map((l) => l._id);
+  await call("POST", `/deliveries/${kb1}/assign`, { riderId }, V.token);
+  await call("POST", `/deliveries/${kb1}/accept`, null, R.token);
+  r = await call("POST", `/deliveries/${kb1}/verify-pickup`, { pin: (await call("GET", `/deliveries/${kb1}/track`, null, V.token)).body.data?.pickupPin }, R.token);
+  check("relay v2: the moto takes the parcel at the store", ok(r), brief(r));
+  await call("POST", `/deliveries/${kb2}/assign`, { riderId: busId }, V.token);
+  await call("POST", `/deliveries/${kb2}/accept`, null, B.token);
+  r = await call("POST", `/deliveries/${kb2}/verify-pickup`, { pin: (await call("GET", `/deliveries/${kb1}/track`, null, R.token)).body.data?.outgoingPickupPin }, B.token);
+  check("relay v2: the first car takes it from the moto with the code", ok(r), brief(r));
+  await call("POST", `/deliveries/${kb3}/assign`, { riderId: busId }, V.token);
+  await call("POST", `/deliveries/${kb3}/accept`, null, B.token);
+  r = await call("POST", `/deliveries/${kb3}/verify-pickup`, { pin: (await call("GET", `/deliveries/${kb2}/track`, null, B.token)).body.data?.outgoingPickupPin }, B.token);
+  check("relay v2: the change of car in Labé is a handover with the code", ok(r), brief(r));
+  r = await call("POST", `/deliveries/${kb3}/verify-handover`, { pin: routeSub.deliveryPin }, B.token);
+  const kbAfter = (await call("GET", `/orders/${kbOrder.order._id}`, null, LB.token)).body.data?.subOrders?.[0];
+  check("relay v2: the customer collects in Koubia with their code: delivered", ok(r) && kbAfter?.status === "delivered", brief(r) + kbAfter?.status);
+
   // ── Help assistant (AI, 2026-11-28) — talks to the fake OpenAI above ──
   const asker = await signup("Asker", `+22467${stamp}5`);
   r = await call("GET", "/settings/public");

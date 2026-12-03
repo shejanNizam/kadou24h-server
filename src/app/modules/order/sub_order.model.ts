@@ -147,6 +147,32 @@ const subOrderSchema = new Schema<ISubOrder>(
       required: true,
       min: 0,
     },
+    route: {
+      type: new Schema(
+        {
+          local: { type: Boolean, required: true },
+          receive: { type: String, enum: ["home", "pickup_point", "pickup_store"], required: true },
+          towns: [{ _id: false, townId: { type: Schema.Types.ObjectId, ref: "Town" }, name: String }],
+          steps: [
+            {
+              _id: false,
+              kind: { type: String, enum: ["moto", "car"], required: true },
+              fromTownId: { type: Schema.Types.ObjectId, ref: "Town" },
+              toTownId: { type: Schema.Types.ObjectId, ref: "Town" },
+              fromName: String,
+              toName: String,
+              fee: { type: Number, min: 0, required: true },
+              hours: Number,
+            },
+          ],
+          total: { type: Number, min: 0, required: true },
+          estimatedHours: Number,
+          pickupTown: { type: new Schema({ townId: { type: Schema.Types.ObjectId, ref: "Town" }, name: String }, { _id: false }) },
+          shortened: { type: Boolean, default: false },
+        },
+        { _id: false },
+      ),
+    },
     legFees: {
       type: new Schema(
         {

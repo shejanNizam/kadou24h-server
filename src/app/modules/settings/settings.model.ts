@@ -54,6 +54,8 @@ const settingsSchema = new Schema<ISettings>(
       firstMileFee: { type: Number, default: 10000, min: 0 },
       lastMileFee: { type: Number, default: 10000, min: 0 },
       maxAddressKm: { type: Number, default: 30, min: 5, max: 200 },
+      homeDeliveryKm: { type: Number, default: 10, min: 1, max: 50 },
+      pickupReminderDays: { type: Number, default: 3, min: 1, max: 30 },
     },
 
     rides: {

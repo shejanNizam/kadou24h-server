@@ -19,6 +19,7 @@ import { Product } from "../product/product.model";
 import { IProduct, ProductApprovalStatus } from "../product/product.interface";
 import { ApprovalStatus } from "../profile_common/profile.common";
 import { DeliveryServices } from "../delivery/delivery.service";
+import { DeliveryRouteServices } from "../delivery_route/delivery_route.service";
 import { Delivery } from "../delivery/delivery.model";
 import { SettingsServices } from "../settings/settings.service";
 import { TransitStation } from "../transit_station/transit_station.model";
@@ -32,6 +33,7 @@ import {
   ICheckoutSummaryInput,
   ISubOrder,
   ISubOrderItem,
+  ISubOrderRoute,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -68,6 +70,7 @@ const resolveAddress = async (
         coordinates: [loc.lng, loc.lat],
       },
       placePhoto: input.addressSnapshot.placePhoto,
+      ...(input.addressSnapshot.townId && { townId: new Types.ObjectId(input.addressSnapshot.townId) }),
     };
   }
 
@@ -101,6 +104,7 @@ const resolveAddress = async (
     directions: address.directions,
     location: address.location,
     placePhoto: address.placePhoto,
+    townId: address.townId,
   };
 };
 
@@ -247,6 +251,13 @@ const calculateCheckout = async (
     vendorProfiles.map((v) => [String(v._id), v]),
   );
 
+  // Delivery to another town v2 (client, 2026-12-03): no deliveryType from the app, the server
+  // decides each store's route from the two towns. Older app versions still send deliveryType.
+  const v2 = !payload.deliveryType || payload.deliveryType === DeliveryType.town_route;
+  const receive = payload.receive ?? "home";
+  const routeCtx = v2 ? await DeliveryRouteServices.loadContext() : undefined;
+  const toTown = v2 ? await DeliveryRouteServices.customerTown(addressSnapshot) : undefined;
+
   const settings = await SettingsServices.getSettings();
   const platformFee = Math.max(settings.platformFee ?? 1000, 1000); // minimum 1000 GNF
   const commissionRate = settings.commission?.rate ?? 10;
@@ -262,6 +273,8 @@ const calculateCheckout = async (
     deliveryFee: number;
     deliveryDistanceKm?: number;
     stationRoute?: IStationRoute;
+    route?: ISubOrderRoute;
+    deliveryOptions?: { home?: number; pickup?: number };
     commissionRate: number;
     commissionAmount: number;
     vendorEarning: number;
@@ -325,8 +338,22 @@ const calculateCheckout = async (
     let vendorDeliveryFee: number;
     let distanceKm: number | undefined;
     let stationRoute: IStationRoute | undefined;
+    let route: ISubOrderRoute | undefined;
+    let deliveryOptions: { home?: number; pickup?: number } | undefined;
 
-    if (payload.deliveryType === DeliveryType.local) {
+    if (v2) {
+      const planned = await DeliveryRouteServices.checkoutRoute({
+        ctx: routeCtx!,
+        store: vendorProfile,
+        to: toTown!,
+        customer: addressSnapshot.location.coordinates as [number, number],
+        receive,
+      });
+      vendorDeliveryFee = planned.fee;
+      distanceKm = planned.distanceKm;
+      route = planned.route;
+      deliveryOptions = planned.options;
+    } else if (payload.deliveryType === DeliveryType.local) {
       const vendorCoords: [number, number] = vendorProfile?.address?.location
         ?.coordinates || [-13.6785, 9.537]; // fallback Conakry
       const customerCoords = addressSnapshot.location.coordinates;
@@ -401,6 +428,10 @@ const calculateCheckout = async (
       deliveryFee: vendorDeliveryFee,
       deliveryDistanceKm: distanceKm,
       stationRoute,
+      /** v2: towns, steps and who collects; kept on the sub-order */
+      route,
+      /** v2: this part's delivery price for each choice (absent = not possible) */
+      deliveryOptions,
       commissionRate,
       commissionAmount,
       vendorEarning,
@@ -452,8 +483,12 @@ const calculateCheckout = async (
 
   return {
     addressSnapshot,
-    deliveryType: payload.deliveryType,
-    destinationStationId: payload.destinationStationId,
+    deliveryType: v2 ? DeliveryType.town_route : (payload.deliveryType as DeliveryType),
+    destinationStationId: v2 ? undefined : payload.destinationStationId,
+    /** v2: the customer's choice, and whether it matters (some part can go to the door or be collected) */
+    receive: v2 ? receive : undefined,
+    receiveChoice: v2 ? vendorSplits.some((s) => s.deliveryOptions?.home !== undefined && s.deliveryOptions?.pickup !== undefined) : undefined,
+    customerTown: toTown ? { _id: toTown._id, name: toTown.name } : undefined,
     paymentMethod: payload.paymentMethod,
     cod: {
       allowed: codLargestStoreAmount <= codLimit,
@@ -608,6 +643,7 @@ const createOrderRecords = async (
     destinationStationId: calculation.destinationStationId
       ? new Types.ObjectId(calculation.destinationStationId)
       : undefined,
+    ...(calculation.receive && { receive: calculation.receive }),
     specialInstructions: payload.specialInstructions,
     paymentMethod: calculation.paymentMethod,
     paymentStatus: PaymentStatus.unpaid,
@@ -664,6 +700,7 @@ const createOrderRecords = async (
       subtotal: split.subtotal,
       deliveryFee: split.deliveryFee,
       ...(split.stationRoute && { legFees: split.stationRoute.legFees }),
+      ...(split.route && { route: split.route }),
       discountShare: split.discountShare,
       total: split.total,
       commissionRate: split.commissionRate,

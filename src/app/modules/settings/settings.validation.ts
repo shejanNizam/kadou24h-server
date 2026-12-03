@@ -47,6 +47,8 @@ export const updateSettingsZodSchema = z
         firstMileFee: gnf(),
         lastMileFee: gnf(),
         maxAddressKm: z.number().int({ message: "WHOLE_NUMBER" }).min(5, { message: "NUMBER_TOO_LOW" }).max(200, { message: "NUMBER_TOO_HIGH" }),
+        homeDeliveryKm: z.number().min(1, { message: "NUMBER_TOO_LOW" }).max(50, { message: "NUMBER_TOO_HIGH" }),
+        pickupReminderDays: z.number().int({ message: "WHOLE_NUMBER" }).min(1, { message: "NUMBER_TOO_LOW" }).max(30, { message: "NUMBER_TOO_HIGH" }),
       })
       .partial(),
 

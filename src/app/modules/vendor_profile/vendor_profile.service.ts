@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { IFileRef, ILatLng } from "../../interfaces/common.types";
 import AppError from "../../errorHelpers/AppError";
 import { fromGeoPoint, toGeoPoint } from "../../utils/commonSchemas";
+import { TownServices } from "../town/town.service";
 import { QueryBuilder } from "../../utils/QueryBuilder";
 import { AuditLogServices } from "../audit_log/audit_log.service";
 import { CategoryType } from "../category/category.interface";
@@ -33,7 +34,7 @@ interface StoreInput {
   marketName?: string;
   businessPhone?: string;
   businessEmail?: string;
-  address?: { text?: string; city?: string; country?: string; location?: ILatLng };
+  address?: { text?: string; city?: string; townId?: string; country?: string; location?: ILatLng };
   documents?: { type: string; file: IFileRef }[];
 }
 
@@ -62,10 +63,14 @@ const applyStoreInput = async (profile: IVendorProfile, payload: StoreInput) => 
   }
 
   if (address) {
-    const { location, ...addressRest } = address;
+    const { location, townId, ...addressRest } = address;
+    // A new town (picker) or a new typed city: the store's town follows
+    const town = townId || addressRest.city ? await TownServices.townFields({ townId, city: addressRest.city }) : undefined;
+    const previous = profile.toObject().address;
     profile.set("address", {
-      ...profile.toObject().address,
+      ...previous,
       ...addressRest,
+      ...(town && { city: town.city ?? addressRest.city ?? previous?.city, townId: town.townId }),
       ...(location && { location: toGeoPoint(location) }),
     });
   }

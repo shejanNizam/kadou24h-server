@@ -107,6 +107,74 @@ export const partnerErrors = {
     en: "You can save up to {max} addresses.",
     fr: "Vous pouvez enregistrer jusqu'à {max} adresses.",
   },
+  ADDRESS_TOWN_REQUIRED: {
+    en: "Choose the town of this address.",
+    fr: "Choisissez la ville de cette adresse.",
+  },
+
+  // Towns of the delivery network (client, 2026-12-03)
+  TOWN_NOT_FOUND: {
+    en: "Town not found.",
+    fr: "Ville introuvable.",
+  },
+  TOWN_UNAVAILABLE: {
+    en: "This town is not available. Choose another one from the list.",
+    fr: "Cette ville n'est pas disponible. Choisissez-en une autre dans la liste.",
+  },
+  TOWN_NAME_TAKEN: {
+    en: "{name} already exists in this region.",
+    fr: "{name} existe déjà dans cette région.",
+  },
+  TOWN_PARENT_INVALID: {
+    en: "A sub-prefecture needs its prefecture, in the same region.",
+    fr: "Une sous-préfecture doit être rattachée à sa préfecture, dans la même région.",
+  },
+
+  // Car links, departure points and the route to another town (client, 2026-12-03)
+  CAR_LINK_SAME_TOWN: {
+    en: "A car link joins two different towns.",
+    fr: "Une liaison relie deux villes différentes.",
+  },
+  CAR_LINK_EXISTS: {
+    en: "There is already a car link between {from} and {to}.",
+    fr: "Il existe déjà une liaison entre {from} et {to}.",
+  },
+  CAR_LINK_NOT_FOUND: {
+    en: "Car link not found.",
+    fr: "Liaison introuvable.",
+  },
+  DEPARTURE_POINT_SAME_TOWN: {
+    en: "The destination must be another town.",
+    fr: "La destination doit être une autre ville.",
+  },
+  DEPARTURE_POINT_NOT_FOUND: {
+    en: "Departure point not found.",
+    fr: "Point de départ introuvable.",
+  },
+  NO_ROUTE_TO_TOWN: {
+    en: "No delivery to {town} yet.",
+    fr: "Pas encore de livraison vers {town}.",
+  },
+  NO_ROUTE_FROM_STORE: {
+    en: "{store} can't deliver to {town} yet. Remove its products from the cart or choose another address.",
+    fr: "{store} ne livre pas encore à {town}. Retirez ses produits du panier ou choisissez une autre adresse.",
+  },
+  STORE_PICKUP_UNAVAILABLE: {
+    en: "{store} is in your town, where there is no moto delivery yet. Collecting at the store comes soon.",
+    fr: "{store} est dans votre ville, où il n'y a pas encore de livraison par moto. Le retrait en boutique arrive bientôt.",
+  },
+  STORE_TOWN_UNKNOWN: {
+    en: "{store} has not chosen its town yet, so delivery can't be calculated.",
+    fr: "{store} n'a pas encore choisi sa ville : la livraison ne peut pas être calculée.",
+  },
+  QUOTE_FROM_REQUIRED: {
+    en: "Give the store or the departure town.",
+    fr: "Indiquez la boutique ou la ville de départ.",
+  },
+  LAT_LNG_TOGETHER: {
+    en: "Send the latitude and the longitude together.",
+    fr: "Envoyez la latitude et la longitude ensemble.",
+  },
 
   // Delivery rates and stations
   STATIONS_REQUIRED: {
