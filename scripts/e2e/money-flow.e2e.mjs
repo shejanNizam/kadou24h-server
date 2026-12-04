@@ -110,6 +110,7 @@ const server = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
     FRONTEND_URL: "*",
     PAYMENT_WEBHOOK_SECRET: SECRET,
     DISPATCH_SWEEP_MS: "1000",
+    PICKUP_REMINDER_SWEEP_MS: "1000",
     RIDE_SWEEP_MS: "1000",
     ORDER_ACCEPT_SWEEP_MS: "1000",
     CHAT_RETENTION_SWEEP_MS: "1000",
@@ -2588,6 +2589,21 @@ const run = async () => {
   check("order v2: the customer's code is the last driver's", Boolean(routeSub?.deliveryPin), JSON.stringify(Object.keys(routeSub ?? {})));
   for (const status of ["accepted", "preparing", "ready_for_pickup"]) await call("PATCH", `/orders/vendor/sub-orders/${routeSub._id}/status`, { status }, V.token);
   const [kb1, kb2, kb3] = routeLegs.map((l) => l._id);
+
+  // The car driver's routes are town pairs, both ways (v2)
+  r = await call("PATCH", "/riders/me", { carRoutes: [{ townA: labe._id, townB: labe._id }] }, B.token);
+  check("car routes: a route needs two different towns", r.status === 400, brief(r));
+  r = await call("PATCH", "/riders/me", { carRoutes: [{ townA: conakryT._id, townB: labe._id }, { townA: koubiaT._id, townB: labe._id }, { townA: labe._id, townB: conakryT._id }] }, B.token);
+  const myCarRoutes = (await call("GET", "/riders/me", null, B.token)).body.data?.carRoutes ?? [];
+  check(
+    "car routes: saved once per pair, with the town names",
+    ok(r) && myCarRoutes.length === 2 && myCarRoutes.map((c) => [c.townA?.name, c.townB?.name].sort().join("-")).sort().join() === "Conakry-Labé,Koubia-Labé",
+    brief(r) + JSON.stringify(myCarRoutes),
+  );
+  r = await call("PATCH", "/riders/me", { carRoutes: [{ townA: labe._id, townB: koubiaT._id }] }, R.token);
+  check("car routes: only for car drivers", r.status === 400 && r.body.code === "TRANSIT_ROUTES_ONLY_DRIVERS", brief(r));
+  r = await call("PATCH", "/riders/me", { carRoutes: [{ townA: conakryT._id, townB: labe._id }, { townA: koubiaT._id, townB: labe._id }] }, B.token);
+  const legOf = (id) => db((c) => c.collection("deliveries").findOne({ _id: oid(id) }));
   await call("POST", `/deliveries/${kb1}/assign`, { riderId }, V.token);
   await call("POST", `/deliveries/${kb1}/accept`, null, R.token);
   r = await call("POST", `/deliveries/${kb1}/verify-pickup`, { pin: (await call("GET", `/deliveries/${kb1}/track`, null, V.token)).body.data?.pickupPin }, R.token);
@@ -2596,13 +2612,56 @@ const run = async () => {
   await call("POST", `/deliveries/${kb2}/accept`, null, B.token);
   r = await call("POST", `/deliveries/${kb2}/verify-pickup`, { pin: (await call("GET", `/deliveries/${kb1}/track`, null, R.token)).body.data?.outgoingPickupPin }, B.token);
   check("relay v2: the first car takes it from the moto with the code", ok(r), brief(r));
-  await call("POST", `/deliveries/${kb3}/assign`, { riderId: busId }, V.token);
-  await call("POST", `/deliveries/${kb3}/accept`, null, B.token);
+  await sleep(1500);
+  check("arrival: the next car isn't looked for while the first one is on the road", !(await legOf(kb3))?.offerOpenedAt);
+  r = await call("POST", "/deliveries/rider/arrived", { townId: koubiaT._id }, B.token);
+  check("arrival: nothing to arrive in a town I carry nothing to", r.status === 400 && r.body.code === "NOTHING_TO_ARRIVE", brief(r));
+  r = await call("POST", "/deliveries/rider/arrived", { townId: labe._id }, B.token);
+  check("arrival: \"Arrivé à Labé\" marks my parcels for Labé", ok(r) && r.body.data?.arrived === 1 && r.body.data.town === "Labé", brief(r));
+  r = await call("POST", "/deliveries/rider/arrived", { townId: labe._id }, B.token);
+  check("arrival: …once", r.status === 400 && r.body.code === "NOTHING_TO_ARRIVE", brief(r));
+  await sleep(1500);
+  check("arrival: now the next car is looked for", Boolean((await legOf(kb3))?.offerOpenedAt));
+  r = await call("GET", "/deliveries/rider/offers", null, B.token);
+  const kb3Offer = (r.body.data?.offers ?? []).find((o) => o._id === kb3);
+  check("car routes: a driver of Labé ↔ Koubia sees it, with the towns", kb3Offer?.servesRoute === true && kb3Offer.fromTown === "Labé" && kb3Offer.toTown === "Koubia", JSON.stringify(kb3Offer));
+  r = await call("POST", `/deliveries/${kb3}/claim`, null, B.token);
+  check("car routes: …and takes it (no parcel limit for cars)", ok(r), brief(r));
   r = await call("POST", `/deliveries/${kb3}/verify-pickup`, { pin: (await call("GET", `/deliveries/${kb2}/track`, null, B.token)).body.data?.outgoingPickupPin }, B.token);
   check("relay v2: the change of car in Labé is a handover with the code", ok(r), brief(r));
+  const kbTimeline = (await call("GET", `/orders/${kbOrder.order._id}`, null, LB.token)).body.data?.subOrders?.[0]?.timeline ?? [];
+  check(
+    "relay v2: the customer's steps name towns, never stations",
+    kbTimeline.some((e) => e.status === "arrived" && e.params?.place === "Labé") && kbTimeline.some((e) => e.status === "leg_completed" && e.params?.place === "Labé") && !JSON.stringify(kbTimeline).includes("Gare"),
+    JSON.stringify(kbTimeline.map((e) => [e.status, e.params?.place])),
+  );
+  await sleep(400);
+  const lbNotes = async () => JSON.stringify((await call("GET", "/notifications?mode=customer&limit=50", null, LB.token)).body.data ?? []);
+  check("relay v2: the customer is told the car left for Koubia (not \"rider on the way\")", (await lbNotes()).includes("Koubia"));
+  r = await call("POST", "/deliveries/rider/arrived", { townId: koubiaT._id }, B.token);
+  check("arrival: \"Arrivé à Koubia\" for the parcel collected there", ok(r) && r.body.data?.arrived === 1, brief(r));
+  await sleep(400);
+  check("arrival: the customer is told it arrived and the driver will write", /arriv/i.test(await lbNotes()) && (await lbNotes()).includes("chat"));
+  const kbLegs = (await call("GET", `/orders/${kbOrder.order._id}`, null, LB.token)).body.data?.subOrders?.[0]?.deliveries ?? [];
+  check("arrival: the customer's steps show the car arrived in Koubia", kbLegs.some((l) => l.legNumber === 3 && l.arrivedAt && l.toTownName === "Koubia"), JSON.stringify(kbLegs.map((l) => [l.legNumber, l.status, l.arrivedAt, l.toTownName])));
+  r = await call("GET", "/deliveries/admin/waiting-pickup", null, admin);
+  let waiting = (r.body.data ?? []).find((w) => w._id === kb3);
+  check("waiting parcels: the team sees it, where and since when", ok(r) && waiting?.town === "Koubia" && waiting.waitingDays === 0 && waiting.customer?.name === "Labe Buyer" && Boolean(waiting.driver?.name), JSON.stringify(waiting));
+  r = await call("GET", "/deliveries/admin/waiting-pickup", null, LB.token);
+  check("waiting parcels: team only", r.status === 403, brief(r));
+  await db((c) => c.collection("deliveries").updateOne({ _id: oid(kb3) }, { $set: { arrivedAt: new Date(Date.now() - 4 * 86_400_000) } }));
+  await sleep(2000);
+  check("waiting parcels: not collected after the reminder delay → reminded once", Boolean((await legOf(kb3))?.pickupReminderAt) && (await lbNotes()).includes("vous attend"));
+  waiting = ((await call("GET", "/deliveries/admin/waiting-pickup", null, admin)).body.data ?? []).find((w) => w._id === kb3);
+  check("waiting parcels: …4 days", waiting?.waitingDays === 4 && Boolean(waiting.pickupReminderAt), JSON.stringify(waiting));
+  r = await call("GET", `/deliveries/${kb2}/track`, null, B.token);
+  const kinds = r.body.data?.subOrderId?.route?.steps?.map((x) => x.kind).join();
+  check("relay v2: the driver sees moto or car per leg (who hands over), nothing else of the route", kinds === "moto,car,car" && r.body.data?.subOrderId?.route?.steps?.[0]?.fee === undefined, kinds);
   r = await call("POST", `/deliveries/${kb3}/verify-handover`, { pin: routeSub.deliveryPin }, B.token);
   const kbAfter = (await call("GET", `/orders/${kbOrder.order._id}`, null, LB.token)).body.data?.subOrders?.[0];
   check("relay v2: the customer collects in Koubia with their code: delivered", ok(r) && kbAfter?.status === "delivered", brief(r) + kbAfter?.status);
+  r = await call("GET", "/deliveries/admin/waiting-pickup", null, admin);
+  check("waiting parcels: collected → off the list", ok(r) && !(r.body.data ?? []).some((w) => w._id === kb3), brief(r));
 
   // ── Help assistant (AI, 2026-11-28) — talks to the fake OpenAI above ──
   const asker = await signup("Asker", `+22467${stamp}5`);

@@ -52,7 +52,7 @@ const trackDelivery = async (
       select: "userId partnerType vehicle stats lastLocation lastLocationAt",
       populate: { path: "userId", select: "name avatar" },
     })
-    .populate("subOrderId", "subOrderNumber status total items.name items.qty items.image items.removed codAmountToCollect")
+    .populate("subOrderId", "subOrderNumber status total items.name items.qty items.image items.removed codAmountToCollect route.steps.kind")
     .populate("orderId", "orderNumber addressSnapshot paymentMethod deliveryType");
 
   if (!delivery) throw new AppError(httpStatus.NOT_FOUND, "DELIVERY_NOT_FOUND");
@@ -256,7 +256,7 @@ const getMyDeliveries = async (
 
   const [deliveries, total] = await Promise.all([
     Delivery.find(filter)
-      .populate("subOrderId", "subOrderNumber total items.name items.qty items.removed codAmountToCollect")
+      .populate("subOrderId", "subOrderNumber total items.name items.qty items.removed codAmountToCollect route.steps.kind")
       .populate("orderId", "orderNumber addressSnapshot paymentMethod deliveryType")
       .sort(running ? { assignedAt: 1, createdAt: 1 } : { updatedAt: -1 })
       .skip((page - 1) * limit)

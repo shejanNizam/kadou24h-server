@@ -16,6 +16,7 @@ import {
   verifyHandover,
 } from "./delivery.handover.service";
 import { DeliveryDispatch } from "./delivery.dispatch.service";
+import { DeliveryArrival } from "./delivery.arrival.service";
 import {
   trackDelivery,
   updateRiderLocation,
@@ -39,4 +40,6 @@ export const DeliveryServices = {
   getOffers: DeliveryDispatch.getOffers,
   claimOffer: DeliveryDispatch.claimOffer,
   skipOffer: DeliveryDispatch.skipOffer,
+  markArrived: DeliveryArrival.markArrived,
+  getWaitingParcels: DeliveryArrival.getWaitingParcels,
 };

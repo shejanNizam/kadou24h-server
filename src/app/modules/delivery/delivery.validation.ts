@@ -45,7 +45,14 @@ const toggleOnlineSchema = z.object({
   }),
 });
 
+const arrivedSchema = z.object({
+  body: z.object({
+    townId: z.string().regex(/^[0-9a-fA-F]{24}$/, "INVALID_ID"),
+  }),
+});
+
 export const DeliveryValidations = {
+  arrivedSchema,
   assignRiderSchema,
   declineDeliverySchema,
   verifyPinSchema,

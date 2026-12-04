@@ -15,6 +15,7 @@ import {
   ReviewAction,
   syncRole,
 } from "../profile_common/profile.common";
+import { Town } from "../town/town.model";
 import { TransitStationServices } from "../transit_station/transit_station.service";
 import { UserRole } from "../user/user.interface";
 import { User } from "../user/user.model";
@@ -37,12 +38,13 @@ interface RiderInput {
   cityArea?: string;
   nationalIdNumber?: string;
   transitRoutes?: { fromStationId: string; toStationId: string }[];
+  carRoutes?: { townA: string; townB: string }[];
   documents?: { type: string; file: IFileRef }[];
 }
 
 // Shown to vendors looking for riders — no phone, no national id
 const PUBLIC_FIELDS =
-  "userId partnerType vehicle.type vehicle.color vehicle.brand cityArea transitRoutes isOnline stats createdAt";
+  "userId partnerType vehicle.type vehicle.color vehicle.brand cityArea transitRoutes carRoutes isOnline stats createdAt";
 
 const present = (profile: IRiderProfile | Record<string, unknown>) => {
   const obj = (
@@ -52,7 +54,7 @@ const present = (profile: IRiderProfile | Record<string, unknown>) => {
 };
 
 const applyRiderInput = async (profile: IRiderProfile, payload: RiderInput) => {
-  const { vehicle, transitRoutes, documents, ...rest } = payload;
+  const { vehicle, transitRoutes, carRoutes, documents, ...rest } = payload;
   profile.set(rest);
 
   if (vehicle) profile.set("vehicle", { ...profile.toObject().vehicle, ...vehicle });
@@ -67,6 +69,23 @@ const applyRiderInput = async (profile: IRiderProfile, payload: RiderInput) => {
         fromStationId: new Types.ObjectId(r.fromStationId),
         toStationId: new Types.ObjectId(r.toStationId),
       })),
+    );
+  }
+
+  if (carRoutes) {
+    // The same pair once, whatever the order
+    const seen = new Set<string>();
+    const unique = carRoutes.filter((r) => {
+      const key = [r.townA, r.townB].sort().join("-");
+      return !seen.has(key) && seen.add(key);
+    });
+    const ids = [...new Set(unique.flatMap((r) => [r.townA, r.townB]))];
+    if ((await Town.countDocuments({ _id: { $in: ids }, isActive: true })) !== ids.length) {
+      throw new AppError(httpStatus.BAD_REQUEST, "TOWN_UNAVAILABLE");
+    }
+    profile.set(
+      "carRoutes",
+      unique.map((r) => ({ townA: new Types.ObjectId(r.townA), townB: new Types.ObjectId(r.townB) })),
     );
   }
 
@@ -107,6 +126,7 @@ const findMyProfile = async (userId: string) => {
 const getMyRiderProfile = async (userId: string) => {
   const profile = await findMyProfile(userId);
   await profile.populate("transitRoutes.fromStationId transitRoutes.toStationId", "name city");
+  await profile.populate("carRoutes.townA carRoutes.townB", "name region");
   return present(profile);
 };
 
@@ -148,7 +168,8 @@ const submitApplication = async (userId: string) => {
     !profile.nationalIdNumber && "nationalIdNumber",
     profile.partnerType === PartnerType.transit &&
       profile.transitRoutes.length === 0 &&
-      "transitRoutes (at least one route)",
+      (profile.carRoutes ?? []).length === 0 &&
+      "carRoutes (at least one route)",
     ...missingSafetyIds(profile),
   ].filter(Boolean);
 
@@ -166,7 +187,7 @@ const updateMyRiderProfile = async (userId: string, payload: RiderInput) => {
   if (profile.approvalStatus !== ApprovalStatus.approved) {
     throw new AppError(httpStatus.FORBIDDEN, "RIDER_NOT_APPROVED");
   }
-  if (payload.transitRoutes && profile.partnerType !== PartnerType.transit) {
+  if ((payload.transitRoutes || payload.carRoutes) && profile.partnerType !== PartnerType.transit) {
     throw new AppError(httpStatus.BAD_REQUEST, "TRANSIT_ROUTES_ONLY_DRIVERS");
   }
   await applyRiderInput(profile, payload);
@@ -252,6 +273,7 @@ const getRiderForAdmin = async (id: string) => {
     RiderProfile.findById(id)
       .populate("userId", "name phone email avatar status createdAt")
       .populate("transitRoutes.fromStationId transitRoutes.toStationId", "name city")
+      .populate("carRoutes.townA carRoutes.townB", "name region")
       .populate("applicationHistory.byUserId", "name roles")
       .lean(),
     WalletServices.ensureWallet(base.userId, WalletMode.rider),

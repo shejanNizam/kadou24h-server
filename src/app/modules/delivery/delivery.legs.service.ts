@@ -91,7 +91,7 @@ const createRouteLegs = async (subOrder: ISubOrder, order: IOrder, vendor: IVend
     addressText: vendor.address?.text || vendor.address?.city || "",
     phone: vendor.businessPhone,
   };
-  const specs: { legType: LegType; from: Endpoint; to: Endpoint; fee: number }[] = [];
+  const specs: { legType: LegType; from: Endpoint; to: Endpoint; fee: number; step: (typeof route.steps)[number] }[] = [];
 
   for (const [i, step] of route.steps.entries()) {
     const last = i === route.steps.length - 1;
@@ -99,7 +99,7 @@ const createRouteLegs = async (subOrder: ISubOrder, order: IOrder, vendor: IVend
       // First moto: store → where the cars for the next town leave
       const car = route.steps[i + 1];
       const to = await stationIn(step.fromTownId, car.toTownId);
-      specs.push({ legType: LegType.first_mile, from: at, to, fee: step.fee });
+      specs.push({ legType: LegType.first_mile, from: at, to, fee: step.fee, step });
       at = to;
     } else if (step.kind === "car") {
       // A store without motos brings the parcel to the departure point itself
@@ -110,11 +110,11 @@ const createRouteLegs = async (subOrder: ISubOrder, order: IOrder, vendor: IVend
       const arrival = await stationIn(step.toTownId, step.fromTownId);
       // Collected: the last driver hands it to the customer in that town
       const to = last ? { ...customer, location: arrival.location, addressText: step.toName } : arrival;
-      specs.push({ legType: LegType.line_haul, from, to, fee: step.fee });
+      specs.push({ legType: LegType.line_haul, from, to, fee: step.fee, step });
       at = to;
     } else {
       // Last moto: arrival point → the door
-      specs.push({ legType: LegType.last_mile, from: at, to: customer, fee: step.fee });
+      specs.push({ legType: LegType.last_mile, from: at, to: customer, fee: step.fee, step });
       at = customer;
     }
   }
@@ -149,6 +149,10 @@ const createRouteLegs = async (subOrder: ISubOrder, order: IOrder, vendor: IVend
         handoverPinHash: handover.hash,
         // Cash on delivery: whoever hands it to the customer collects
         collectsCash: isCod && spec.to.kind === EndpointKind.customer,
+        fromTownId: spec.step.fromTownId,
+        toTownId: spec.step.toTownId,
+        fromTownName: spec.step.fromName,
+        toTownName: spec.step.toName,
       }),
     );
   }

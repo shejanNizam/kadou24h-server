@@ -24,11 +24,13 @@ const vendorRoles = [UserRole.vendor, ...ADMIN_ROLES];
  *         application/json:
  *           schema:
  *             type: object
- *             required: [deliveryType, paymentMethod]
+ *             required: [paymentMethod]
  *             properties:
  *               addressId: { type: string, example: "65b4c1a2d3e4f5a6b7c8d9e0" }
- *               deliveryType: { type: string, enum: [direct, transit] }
- *               paymentMethod: { type: string, enum: [cod, orange_money, card] }
+ *               receive: { type: string, enum: [home, pickup], description: "Town routes: to the door when possible, or collected (default home). The server routes each store's part from the towns." }
+ *               couponCode: { type: string }
+ *               paymentMethod: { type: string, enum: [cod, orange_money, mobile_money, card] }
+ *               deliveryType: { type: string, enum: [local, intercity, station_pickup, town_route], description: "Older app versions only (with destinationStationId); omit it" }
  *               items:
  *                 type: array
  *                 items:
@@ -61,11 +63,13 @@ router.post(
  *         application/json:
  *           schema:
  *             type: object
- *             required: [deliveryType, paymentMethod]
+ *             required: [paymentMethod]
  *             properties:
  *               addressId: { type: string, example: "65b4c1a2d3e4f5a6b7c8d9e0" }
- *               deliveryType: { type: string, enum: [direct, transit] }
- *               paymentMethod: { type: string, enum: [cod, orange_money, card] }
+ *               receive: { type: string, enum: [home, pickup], description: "Town routes: to the door when possible, or collected (default home). The server routes each store's part from the towns." }
+ *               couponCode: { type: string }
+ *               paymentMethod: { type: string, enum: [cod, orange_money, mobile_money, card] }
+ *               deliveryType: { type: string, enum: [local, intercity, station_pickup, town_route], description: "Older app versions only (with destinationStationId); omit it" }
  *               specialInstructions: { type: string }
  *               items:
  *                 type: array

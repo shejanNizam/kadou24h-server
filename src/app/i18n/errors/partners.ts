@@ -49,6 +49,10 @@ export const partnerErrors = {
     en: "Only intercity drivers have transit routes.",
     fr: "Seuls les chauffeurs interurbains ont des trajets.",
   },
+  CAR_ROUTE_SAME_TOWN: {
+    en: "A route needs two different towns.",
+    fr: "Un trajet doit relier deux villes différentes.",
+  },
   ROUTE_STATIONS_SAME: {
     en: "A route needs two different stations.",
     fr: "Un trajet doit relier deux gares différentes.",

@@ -430,6 +430,68 @@ const riderOnTheWay = (customerId: Id, delivery: DeliveryRef, subOrderNumber: st
     data: { deliveryId: String(delivery._id), subOrderId: String(delivery.subOrderId) },
   });
 
+/** Town route (v2): the car that hands the parcel to the customer has left → customer */
+const parcelLeftForTown = (customerId: Id, delivery: DeliveryRef, subOrderNumber: string, town: string) =>
+  send({
+    userId: customerId,
+    mode: AppMode.customer,
+    type: NotificationType.rider_on_the_way,
+    title: { fr: `En route vers ${town}`, en: `On its way to ${town}` },
+    body: {
+      fr: `Votre commande ${subOrderNumber} est en route vers ${town}. Le chauffeur vous écrira dans le chat à l'arrivée ; donnez votre code PIN seulement quand vous recevez le colis.`,
+      en: `Your order ${subOrderNumber} is on its way to ${town}. The driver will write to you in the chat when he arrives; give your PIN only when you receive the parcel.`,
+    },
+    data: { deliveryId: String(delivery._id), subOrderId: String(delivery.subOrderId) },
+  });
+
+/** The driver tapped "Arrivé à {town}" and the customer collects it there → customer */
+const parcelArrived = (customerId: Id, delivery: DeliveryRef, subOrderNumber: string, town: string) =>
+  send({
+    userId: customerId,
+    mode: AppMode.customer,
+    type: NotificationType.rider_on_the_way,
+    title: { fr: `Votre colis est arrivé à ${town}`, en: `Your parcel has arrived in ${town}` },
+    body: {
+      fr: `La commande ${subOrderNumber} est arrivée à ${town}. Le chauffeur va vous écrire dans le chat pour le lieu de retrait. Donnez votre code PIN à la remise du colis.`,
+      en: `Order ${subOrderNumber} has arrived in ${town}. The driver will write to you in the chat about where to collect it. Give your PIN when you receive the parcel.`,
+    },
+    data: { deliveryId: String(delivery._id), subOrderId: String(delivery.subOrderId) },
+  });
+
+/** Not collected after settings.intercity.pickupReminderDays → customer, and the team (once) */
+const pickupReminder = (
+  customerId: Id,
+  delivery: DeliveryRef & { orderId: Id },
+  subOrderNumber: string,
+  town: string,
+  days: number,
+  staffIds: Id[],
+) => {
+  send({
+    userId: customerId,
+    mode: AppMode.customer,
+    type: NotificationType.rider_on_the_way,
+    title: { fr: `Votre colis vous attend à ${town}`, en: `Your parcel is waiting in ${town}` },
+    body: {
+      fr: `La commande ${subOrderNumber} vous attend à ${town} depuis ${days} jour(s). Écrivez au chauffeur dans le chat pour la récupérer.`,
+      en: `Order ${subOrderNumber} has been waiting for you in ${town} for ${days} day(s). Write to the driver in the chat to collect it.`,
+    },
+    data: { deliveryId: String(delivery._id), subOrderId: String(delivery.subOrderId) },
+  });
+  for (const userId of staffIds) {
+    send({
+      userId,
+      type: NotificationType.system_alert,
+      title: { fr: "Colis non récupéré", en: "Parcel not collected" },
+      body: {
+        fr: `${subOrderNumber} attend à ${town} depuis ${days} jour(s).`,
+        en: `${subOrderNumber} has been waiting in ${town} for ${days} day(s).`,
+      },
+      data: { deliveryId: String(delivery._id), subOrderId: String(delivery.subOrderId), orderId: String(delivery.orderId) },
+    });
+  }
+};
+
 // ── Money ───────────────────────────────────────────────────────────
 
 const earningsUpdated = (
@@ -614,6 +676,9 @@ export const Notify = {
   noRiderYet,
   deliveryDeclined,
   riderOnTheWay,
+  parcelLeftForTown,
+  parcelArrived,
+  pickupReminder,
   earningsUpdated,
   withdrawalProcessed,
   codSettlementProcessed,

@@ -55,6 +55,12 @@ export interface ITransitRoute {
   toStationId: Types.ObjectId;
 }
 
+/** v2: a car driver's route between two towns, both ways (like a car link) */
+export interface ICarRoute {
+  townA: Types.ObjectId;
+  townB: Types.ObjectId;
+}
+
 export interface IRiderStats {
   ratingAvg: number;
   ratingCount: number;
@@ -71,6 +77,8 @@ export interface IRiderProfileInitial extends Omit<IReviewable, "_id"> {
   cityArea?: string;
   nationalIdNumber?: string;
   transitRoutes: ITransitRoute[];
+  /** v2: the towns he drives between; he sees those parcels first, wherever he is */
+  carRoutes: ICarRoute[];
   documents: Types.DocumentArray<IVerificationDocument & Document>;
   // Live state — managed in Step 5 (deliveries)
   isOnline: boolean;

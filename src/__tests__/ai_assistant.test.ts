@@ -50,7 +50,8 @@ describe("Help assistant", () => {
       const prompt = buildSystemPrompt(settings, { mode: AppMode.customer, locale: "fr" });
       expect(prompt).toContain("service fee of 1 000 GNF");
       expect(prompt).toContain("within 480 minutes");
-      expect(prompt).toContain("within 30 km of the arrival station");
+      expect(prompt).toContain("within 10 km of the town centre");
+      expect(prompt).toContain("reminded after 3 days");
       expect(prompt).toContain("commission of 10% per sale (minimum 1 000 GNF)");
       expect(prompt).toContain("orange_money: 1.5%");
       expect(prompt).toContain("WhatsApp +224 610 53 71 67");

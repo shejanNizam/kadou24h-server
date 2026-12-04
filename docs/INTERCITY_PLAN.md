@@ -1,6 +1,6 @@
 # Delivery to another town: plan v2 (towns, car links, max 3 steps)
 
-Status: **approved by the user 2026-12-03. Steps 1 (towns) and 2 (car links, departure points, route rule, quote) built**; steps 3-5 to do. Written 2026-12-03 from the client's messages of 2026-12-02/03.
+Status: **approved by the user 2026-12-03. Steps 1 (towns), 2 (car links, departure points, route rule, quote) 3 (checkout, order route, legs) 4 (car driver: town routes, "Arrivé", reminders, waiting list) and 5 (cleanup) built**. Collecting at the store (same town without motos) still waits for the client (§9 question 2). Written 2026-12-03 from the client's messages of 2026-12-02/03.
 Points marked **[default]** are our recommendation, built so they can be changed in the admin; the client
 has not answered them yet. Points marked **[waits for client]** are not built until he answers.
 
@@ -98,13 +98,14 @@ Examples (Labé and Conakry capitals, Koubia prefecture of Labé):
 - Built: `GET /towns`, `GET /towns/nearest`, admin `GET /towns/admin`, `POST /towns`, `PATCH /towns/:id`, `POST /towns/import-reference`; admin `/car-links` and `/departure-points` (CRUD); `GET /delivery-quote` (route rule in `delivery_route/delivery_route.planner.ts`, unit tests `src/__tests__/delivery_route.test.ts`).
 - Admin import of the reference list of regions + 33 prefectures (a button; nothing is seeded automatically).
 - Built as `GET /delivery-quote?vendorId=&townId=&lat=&lng=` (public; `fromTownId` instead of `vendorId` for the team's route test): for the product page ("Livraison vers Labé : 45 000 GNF, 2–3 jours").
-- `checkout-summary` / `POST /orders`: `deliveryType` + `destinationStationId` replaced by `receive: "home" | "pickup"` (asked once). The answer has one line per store: towns, steps, fee, time, `receive`, and whether home delivery is possible. Old fields still accepted for old app versions until the OTA is out, then removed.
+- Built (step 3): `checkout-summary` / `POST /orders`: `deliveryType` + `destinationStationId` replaced by `receive: "home" | "pickup"` (asked once). The answer has one line per store: towns, steps, fee, time, `receive`, and whether home delivery is possible. Old fields still accepted for old app versions until the OTA is out, then removed.
 - Addresses: `townId` required for new addresses; an old address without it can be used locally but an order to another town asks to complete it (like the quartier rule).
 
 ## 6. Delivery legs and the car driver
 
 - Legs are built from `route.steps`: 1 to 3 legs, kinds `local / first_mile / line_haul / last_mile` (existing enum; a second car is another `line_haul`).
 - Store with no moto: leg 1 is the car, picked up at the departure point; the store gives it with the pickup code.
+- Built (step 3): legs from `route.steps`, one per step; only the leg to the customer collects COD cash; the customer's code is the last leg's handover PIN. Collecting at the store (`pickup_store`) is refused at checkout (`STORE_PICKUP_UNAVAILABLE`) until step 4.
 - Change of car at the hub: **[waits for client]** default plan = the first driver hands it to the next driver with the code (existing station handover).
 - Car driver (existing `transit` partner, KYC by the team = "checked once"):
   - his routes become town pairs;
@@ -137,7 +138,8 @@ Examples (Labé and Conakry capitals, Koubia prefecture of Labé):
 2. **Car links + departure points + route rule + quote**: unit tests on the route function (all §4 examples).
 3. **Checkout + order snapshot + legs**: server, app checkout / product / cart; e2e.
 4. **Car driver**: several parcels, "Arrived", pickup by code, chat, reminders (after the client's answer on the hub change).
-5. **Cleanup**: hide old station screens, docs (API_DOCUMENTATION, API_MAP, BUILD_PLAN), OTA, client message.
+5. **Cleanup** (built 2026-12-04): dashboard Stations page off the menu and read-only, station-pair prices read-only (moto prices inside a town stay), `maxAddressKm` off the settings form; the app no longer loads stations; docs.
+6. **Later, once every phone has the OTA:** remove the old checkout path on the server (`deliveryType` local / intercity / station_pickup + `destinationStationId`, station-pair rates, `maxAddressKm`, public `GET /transit-stations`). Old orders keep their legs and are read as before.
 
 ## 9. Open questions for the client
 

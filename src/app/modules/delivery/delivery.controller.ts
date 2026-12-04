@@ -31,6 +31,26 @@ const assignRider = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
+const markArrived = catchAsync(async (req: Request, res: Response) => {
+  const result = await DeliveryServices.markArrived(req.user._id, req.body.townId);
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Arrival recorded",
+    data: result,
+  });
+});
+
+const getWaitingParcels = catchAsync(async (_req: Request, res: Response) => {
+  const result = await DeliveryServices.getWaitingParcels();
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "Parcels waiting to be collected retrieved successfully",
+    data: result,
+  });
+});
+
 const getOffers = catchAsync(async (req: Request, res: Response) => {
   const result = await DeliveryServices.getOffers(req.user._id);
   sendResponse(res, {
@@ -187,6 +207,8 @@ const getMyDeliveries = catchAsync(async (req: Request, res: Response) => {
 });
 
 export const DeliveryControllers = {
+  markArrived,
+  getWaitingParcels,
   getAvailableRiders,
   assignRider,
   getOffers,

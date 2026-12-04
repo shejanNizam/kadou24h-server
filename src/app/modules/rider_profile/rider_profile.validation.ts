@@ -18,6 +18,10 @@ const transitRouteSchema = z
     message: "ROUTE_STATIONS_SAME",
   });
 
+const carRouteSchema = z
+  .object({ townA: objectIdSchema, townB: objectIdSchema })
+  .refine((r) => r.townA !== r.townB, { message: "CAR_ROUTE_SAME_TOWN" });
+
 // Draft — any subset; completeness is checked on submit
 export const saveRiderApplicationZodSchema = z
   .object({
@@ -27,6 +31,7 @@ export const saveRiderApplicationZodSchema = z
     cityArea: z.string().trim().min(2).max(80),
     nationalIdNumber: z.string().trim().min(4).max(40),
     transitRoutes: z.array(transitRouteSchema).max(20),
+    carRoutes: z.array(carRouteSchema).max(20),
     documents: z
       .array(documentInputZodSchema(Object.values(RiderDocumentType) as [string, ...string[]]))
       .max(5),
@@ -41,6 +46,7 @@ export const updateMyRiderProfileZodSchema = z
     vestNumber: z.string().trim().max(20),
     cityArea: z.string().trim().min(2).max(80),
     transitRoutes: z.array(transitRouteSchema).max(20),
+    carRoutes: z.array(carRouteSchema).max(20),
   })
   .partial()
   .strict();

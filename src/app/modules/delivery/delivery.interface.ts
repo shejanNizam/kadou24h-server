@@ -68,6 +68,15 @@ export interface IDeliveryInitial {
   pickedUpAt?: Date;
   deliveredAt?: Date;
   feePaidAt?: Date; // the rider got `fee`: at the station handover, or with the final leg
+  /** v2 (town route) legs: the towns of the step. Car drivers see their parcels by town */
+  fromTownId?: Types.ObjectId;
+  toTownId?: Types.ObjectId;
+  fromTownName?: string;
+  toTownName?: string;
+  /** v2 car leg: the driver tapped "Arrivé à {town}" (the next moto / car can come, the customer is told) */
+  arrivedAt?: Date;
+  /** Collected by the customer: not collected after settings.intercity.pickupReminderDays → reminded once */
+  pickupReminderAt?: Date;
 }
 
 export type IDelivery = IDeliveryInitial & Document;

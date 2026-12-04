@@ -162,6 +162,12 @@ const deliverySchema = new Schema<IDelivery>(
     feePaidAt: {
       type: Date,
     },
+    fromTownId: { type: Schema.Types.ObjectId, ref: "towns" },
+    toTownId: { type: Schema.Types.ObjectId, ref: "towns" },
+    fromTownName: { type: String, trim: true },
+    toTownName: { type: String, trim: true },
+    arrivedAt: { type: Date },
+    pickupReminderAt: { type: Date },
   },
   {
     timestamps: true,
@@ -174,5 +180,8 @@ deliverySchema.index({ riderId: 1, status: 1 });
 deliverySchema.index({ status: 1, createdAt: -1 });
 // Open offers (rider list) and the dispatch sweep
 deliverySchema.index({ status: 1, offerOpenedAt: 1 });
+// "Arrivé à {town}" (a driver's parcels for a town) and the parcels waiting to be collected
+deliverySchema.index({ riderId: 1, toTownId: 1, status: 1 });
+deliverySchema.index({ arrivedAt: 1, status: 1 }, { partialFilterExpression: { arrivedAt: { $exists: true } } });
 
 export const Delivery = model<IDelivery>("deliveries", deliverySchema);

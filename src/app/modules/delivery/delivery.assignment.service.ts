@@ -22,6 +22,7 @@ import { WalletMode } from "../wallet/wallet.interface";
 import { WalletServices } from "../wallet/wallet.service";
 import { Notify } from "../notification/notification.events";
 import { DISPATCH, DeliveryDispatch } from "./delivery.dispatch.service";
+import { runsLeg } from "./delivery.utils";
 
 /**
  * Lists available online delivery partners for a delivery leg.
@@ -62,11 +63,7 @@ const getAvailableRiders = async (
   const originCoords = delivery.fromLocation.coordinates;
   // Bus leg: drivers who run this exact station → station route come first
   const isBusLeg = delivery.legType === LegType.line_haul;
-  const runsThisRoute = (rider: (typeof onlineRiders)[number]) =>
-    isBusLeg &&
-    (rider.transitRoutes ?? []).some(
-      (r) => String(r.fromStationId) === String(delivery.fromRefId) && String(r.toStationId) === String(delivery.toRefId),
-    );
+  const runsThisRoute = (rider: (typeof onlineRiders)[number]) => isBusLeg && runsLeg(rider, delivery);
 
   const ridersList: IAvailableRider[] = onlineRiders.map((rider) => {
     const isLinked = linkedRiderIds.has(String(rider._id));

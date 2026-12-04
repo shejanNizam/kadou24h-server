@@ -94,6 +94,10 @@ export const deliveryErrors = {
     en: `Cannot verify handover while the delivery is ${status.en}.`,
     fr: `Impossible de valider la remise : la livraison est ${status.fr}.`,
   },
+  NOTHING_TO_ARRIVE: {
+    en: "You carry no parcel for this town.",
+    fr: "Vous ne transportez aucun colis pour cette ville.",
+  },
   PREVIOUS_DRIVER_NOT_ARRIVED: {
     en: "The previous driver doesn't have the parcel yet. Wait until they reach the station.",
     fr: "Le chauffeur précédent n'a pas encore le colis. Attendez qu'il arrive à la gare.",

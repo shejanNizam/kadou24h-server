@@ -4,6 +4,7 @@
 import bcrypt from "bcrypt";
 import crypto from "crypto";
 import { configs } from "../../config";
+import { LegType } from "./delivery.interface";
 
 const PIN_FIELDS = ["pickupPin", "handoverPin", "pickupPinHash", "handoverPinHash"] as const;
 
@@ -24,4 +25,24 @@ const generatePinPair = async (): Promise<{ pin: string; hash: string }> => {
   return { pin, hash };
 };
 
-export { PIN_FIELDS, withoutPins, generatePinPair };
+type Id = { toString(): string } | string;
+
+/**
+ * A car driver runs this leg: its two towns, either way (v2 town routes), or for older
+ * orders its exact station → station pair. He sees those parcels wherever he is.
+ */
+const runsLeg = (
+  rider: { transitRoutes?: { fromStationId?: Id; toStationId?: Id }[]; carRoutes?: { townA: Id; townB: Id }[] },
+  leg: { legType: LegType; fromRefId?: Id; toRefId?: Id; fromTownId?: Id; toTownId?: Id },
+) => {
+  if (leg.legType !== LegType.line_haul) return false;
+  if (leg.fromTownId && leg.toTownId) {
+    const pair = [String(leg.fromTownId), String(leg.toTownId)].sort().join("-");
+    return (rider.carRoutes ?? []).some((r) => [String(r.townA), String(r.townB)].sort().join("-") === pair);
+  }
+  return (rider.transitRoutes ?? []).some(
+    (r) => String(r.fromStationId) === String(leg.fromRefId) && String(r.toStationId) === String(leg.toRefId),
+  );
+};
+
+export { PIN_FIELDS, withoutPins, generatePinPair, runsLeg };

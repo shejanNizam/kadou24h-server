@@ -37,6 +37,7 @@ import { Ride } from "../ride/ride.model";
 import { ACTIVE_RIDE } from "../ride/ride.service";
 import { DeliveryStatus, EndpointKind, IDelivery, LegType } from "./delivery.interface";
 import { Delivery } from "./delivery.model";
+import { runsLeg } from "./delivery.utils";
 
 export const DISPATCH = {
   // The e2e run speeds it up (DISPATCH_SWEEP_MS)
@@ -78,15 +79,16 @@ interface RiderLite {
   lastLocation?: { coordinates: [number, number] };
   lastLocationAt?: Date;
   transitRoutes?: { fromStationId?: Types.ObjectId; toStationId?: Types.ObjectId }[];
+  carRoutes?: { townA: Types.ObjectId; townB: Types.ObjectId }[];
   activeDeliveryCount?: number;
   cashLimit?: number;
 }
 
-const RIDER_FIELDS = "userId lastLocation lastLocationAt transitRoutes activeDeliveryCount cashLimit";
+const RIDER_FIELDS = "userId lastLocation lastLocationAt transitRoutes carRoutes activeDeliveryCount cashLimit";
 
 type LegLite = Pick<
   IDelivery,
-  "legType" | "fromKind" | "fromRefId" | "toRefId" | "fromLocation" | "offerOpenedAt"
+  "legType" | "fromKind" | "fromRefId" | "toRefId" | "fromLocation" | "offerOpenedAt" | "fromTownId" | "toTownId"
 >;
 
 /** Who may see this leg now, and how far they are from its pickup point. */
@@ -100,11 +102,7 @@ const reach = (
   const coords = rider.lastLocation?.coordinates;
   const lastKm = coords ? round1(calculateDistanceKm(leg.fromLocation.coordinates, coords)) : undefined;
   const pickupKm = fresh ? lastKm : undefined;
-  const servesRoute =
-    leg.legType === LegType.line_haul &&
-    (rider.transitRoutes ?? []).some(
-      (r) => String(r.fromStationId) === String(leg.fromRefId) && String(r.toStationId) === String(leg.toRefId),
-    );
+  const servesRoute = runsLeg(rider, leg);
   // A store never delivers its own order through its own rider account
   if (ctx.ownStore) return { visible: false, pickupKm, servesRoute };
   const radius = leg.offerOpenedAt ? radiusAt(leg.offerOpenedAt, now) : 0;
@@ -221,11 +219,17 @@ const announce = async (legId: Types.ObjectId | string) => {
 const openLegsForSubOrder = async (subOrderId: Types.ObjectId | string) => {
   const subOrder = await SubOrder.findById(subOrderId).select("status").lean();
   if (!subOrder || !OPEN_SUB_ORDER.includes(subOrder.status)) return;
-  const legs = await Delivery.find({ subOrderId }).select("legNumber status offerOpenedAt").sort({ legNumber: 1 }).lean();
+  const legs = await Delivery.find({ subOrderId })
+    .select("legNumber legType status offerOpenedAt toTownId arrivedAt")
+    .sort({ legNumber: 1 })
+    .lean();
   for (const leg of legs) {
     if (leg.status !== DeliveryStatus.pending_assignment) continue;
     const before = legs.find((l) => l.legNumber === leg.legNumber - 1);
-    const ready = leg.legNumber === 1 || Boolean(before && MOVING_LEG.includes(before.status));
+    // Town routes (v2): after a car, the next moto / car is looked for once the car has arrived
+    // ("Arrivé à {town}"), not hours before; older intercity legs open at the pickup
+    const waitsForCar = before?.legType === LegType.line_haul && Boolean(before.toTownId) && !before.arrivedAt && before.status !== DeliveryStatus.delivered;
+    const ready = leg.legNumber === 1 || Boolean(before && MOVING_LEG.includes(before.status) && !waitsForCar);
     if (!ready) continue;
     if (!leg.offerOpenedAt) {
       const opened = await Delivery.updateOne(
@@ -325,6 +329,10 @@ const getOffers = async (riderUserId: string) => {
       toName: leg.toKind === EndpointKind.customer ? undefined : leg.toName,
       // The customer's area only (city, neighbourhood) until the rider accepts
       toArea: leg.toAddressText,
+      // Town routes: the car driver sees the towns (and groups his parcels by the one he goes to)
+      fromTown: leg.fromTownName,
+      toTown: leg.toTownName,
+      toTownId: leg.toTownId,
       fee: leg.fee,
       collectsCash: Boolean(cash),
       cashToCollect: cash,

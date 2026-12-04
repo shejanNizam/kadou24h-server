@@ -10,7 +10,7 @@ import { Order } from "../order/order.model";
 import { SubOrder } from "../order/sub_order.model";
 import { OrderStatus, PaymentMethod, PaymentStatus, SubOrderStatus } from "../order/order.interface";
 import { RiderProfile } from "../rider_profile/rider_profile.model";
-import { DeliveryStatus, EndpointKind, IDelivery } from "./delivery.interface";
+import { DeliveryStatus, EndpointKind, IDelivery, LegType } from "./delivery.interface";
 import { Delivery } from "./delivery.model";
 import { WalletServices } from "../wallet/wallet.service";
 import { Notify } from "../notification/notification.events";
@@ -72,7 +72,7 @@ const closeRelayLeg = async (prevLegId: Types.ObjectId, nextLeg: IDelivery, acto
       $push: {
         timeline: {
           status: "leg_completed",
-          params: { leg: closed.legNumber, place: closed.toName },
+          params: { leg: closed.legNumber, place: closed.toTownName ?? closed.toName },
           byUserId: new Types.ObjectId(actorUserId),
           at: new Date(),
         },
@@ -202,7 +202,7 @@ const verifyPickup = async (
     $push: {
       timeline: {
         status: "picked_up",
-        params: { place: delivery.fromName },
+        params: { place: delivery.fromKind === EndpointKind.station ? (delivery.fromTownName ?? delivery.fromName) : delivery.fromName },
         byUserId: new Types.ObjectId(riderUserId),
         at: new Date(),
       },
@@ -217,7 +217,12 @@ const verifyPickup = async (
 
   // Last leg (to the customer) is moving → tell the customer
   if (subOrder && pickedUp.toKind === EndpointKind.customer) {
-    Notify.riderOnTheWay(subOrder.customerId, pickedUp, subOrder.subOrderNumber);
+    // Town route, collected: a car is leaving for the customer's town (hours away), not a moto at the door
+    if (pickedUp.legType === LegType.line_haul && pickedUp.toTownName) {
+      Notify.parcelLeftForTown(subOrder.customerId, pickedUp, subOrder.subOrderNumber, pickedUp.toTownName);
+    } else {
+      Notify.riderOnTheWay(subOrder.customerId, pickedUp, subOrder.subOrderNumber);
+    }
   }
   // Intercity: the parcel is moving, so the next leg's rider can be found now
   if (pickedUp.toKind === EndpointKind.station) DeliveryDispatch.openLegsSoon(pickedUp.subOrderId);
@@ -317,7 +322,7 @@ const verifyHandover = async (
     subOrder.currentLegId = nextLeg._id as Types.ObjectId;
     subOrder.timeline.push({
       status: "leg_completed",
-      params: { leg: delivery.legNumber, place: delivery.toName },
+      params: { leg: delivery.legNumber, place: delivery.toTownName ?? delivery.toName },
       byUserId: new Types.ObjectId(riderUserId),
       at: new Date(),
     });

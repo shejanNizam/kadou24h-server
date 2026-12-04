@@ -122,6 +122,49 @@ router.get("/rider/offers", checkAuth(...riderRoles), DeliveryControllers.getOff
 
 /**
  * @swagger
+ * /deliveries/rider/arrived:
+ *   post:
+ *     tags: [Delivery]
+ *     summary: "Arrivé à {town}" for every parcel I carry there (car driver, town routes)
+ *     description: Marks my car legs to that town as arrived (status in_transit, arrivedAt). The next moto / car is looked for; customers who collect there are told. 400 NOTHING_TO_ARRIVE when none. Returns { arrived, townId, town }.
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [townId]
+ *             properties:
+ *               townId: { type: string }
+ *     responses:
+ *       200:
+ *         description: Arrival recorded
+ */
+router.post(
+  "/rider/arrived",
+  checkAuth(...riderRoles),
+  validateRequest(DeliveryValidations.arrivedSchema),
+  DeliveryControllers.markArrived,
+);
+
+/**
+ * @swagger
+ * /deliveries/admin/waiting-pickup:
+ *   get:
+ *     tags: [Delivery]
+ *     summary: Parcels arrived in their town and not collected yet, oldest first (Admin)
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: "[{ _id, town, arrivedAt, waitingDays, pickupReminderAt?, collectsCash, subOrder, order, customer { name, phone }, driver { name, phone } }]"
+ */
+router.get("/admin/waiting-pickup", checkAuth(...ADMIN_ROLES), DeliveryControllers.getWaitingParcels);
+
+/**
+ * @swagger
  * /deliveries/{id}/claim:
  *   post:
  *     tags: [Delivery]

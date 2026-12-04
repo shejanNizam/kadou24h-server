@@ -124,8 +124,8 @@ const getOrderDetails = async (
   const legsQuery = Delivery.find({ subOrderId: { $in: subOrders.map((s) => s._id) } })
     .select(
       options.admin
-        ? "subOrderId legNumber legType status fromKind fromName toKind toName toAddressText riderId fee collectsCash assignedAt pickedUpAt deliveredAt"
-        : "subOrderId legNumber legType status fromKind fromName toKind toName riderId",
+        ? "subOrderId legNumber legType status fromKind fromName toKind toName toAddressText riderId fee collectsCash assignedAt pickedUpAt deliveredAt toTownName arrivedAt"
+        : "subOrderId legNumber legType status fromKind fromName toKind toName riderId toTownName arrivedAt",
     )
     .sort({ legNumber: 1 });
   // Admins see which partner holds each leg

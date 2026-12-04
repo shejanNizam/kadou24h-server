@@ -11,6 +11,7 @@ import { OrderPaymentServices } from "./app/modules/order/order.payment.service"
 import { OrderAcceptServices } from "./app/modules/order/order.accept.service";
 import { BookingServices } from "./app/modules/booking/booking.service";
 import { DeliveryDispatch } from "./app/modules/delivery/delivery.dispatch.service";
+import { DeliveryArrival } from "./app/modules/delivery/delivery.arrival.service";
 import { RideServices } from "./app/modules/ride/ride.service";
 import { ProfessionalProfileServices } from "./app/modules/professional_profile/professional_profile.service";
 import { TeamBroadcastServices } from "./app/modules/notification/team_broadcast.service";
@@ -51,6 +52,8 @@ async function main() {
     BookingServices.startBookingSweep();
     // Open dispatch: offers reach farther riders, unanswered store picks expire, nobody-took-it alerts
     DeliveryDispatch.startDispatchSweep();
+    // Town routes: parcels not collected after a few days → the customer and the team are reminded
+    DeliveryArrival.startPickupReminderSweep();
     // Moto-taxi: requests reach farther riders, unanswered ones expire
     RideServices.startRideSweep();
     // Chat messages older than the retention period are deleted (proof still needed stays)

@@ -33,6 +33,18 @@ const riderProfileSchema = new Schema<IRiderProfile>(
       ],
       default: [],
     },
+    carRoutes: {
+      type: [
+        new Schema(
+          {
+            townA: { type: Schema.Types.ObjectId, ref: "Town", required: true },
+            townB: { type: Schema.Types.ObjectId, ref: "Town", required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     documents: {
       type: [verificationDocumentSchema(Object.values(RiderDocumentType))],
       default: [],
