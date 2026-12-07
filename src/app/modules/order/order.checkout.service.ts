@@ -108,8 +108,11 @@ const resolveAddress = async (
   };
 };
 
-/** Online orders must be paid within this window, or they are cancelled (stock released). */
-export const PAYMENT_WINDOW_MINUTES = 30;
+/**
+ * Online orders must be paid within this window, or they are cancelled (stock released).
+ * Admin setting orders.paymentMinutes (client, 2026-12-07: 15 by default).
+ */
+const paymentWindowMinutes = async () => (await SettingsServices.getSettings()).orders?.paymentMinutes ?? 15;
 
 interface IStationRoute {
   fromStationName: string;
@@ -633,6 +636,7 @@ const createOrderRecords = async (
   const isCod = calculation.paymentMethod === PaymentMethod.cod;
   const payOnline = true;
   const placedAt = new Date();
+  const payWithin = await paymentWindowMinutes();
 
   // Create parent order
   const order = await Order.create({
@@ -656,7 +660,7 @@ const createOrderRecords = async (
     total: calculation.pricing.total,
     status: OrderStatus.active,
     placedAt,
-    ...(payOnline && { paymentDueAt: new Date(placedAt.getTime() + PAYMENT_WINDOW_MINUTES * 60_000) }),
+    ...(payOnline && { paymentDueAt: new Date(placedAt.getTime() + payWithin * 60_000) }),
     ...(isCod && { upfrontAmount: calculation.pricing.payNow }),
     cartSource: payload.items?.length ? "direct" : "cart",
   });

@@ -48,6 +48,7 @@ const settingsSchema = new Schema<ISettings>(
 
     orders: {
       acceptMinutes: { type: Number, default: 480, min: 5, max: 1440 },
+      paymentMinutes: { type: Number, default: 15, min: 5, max: 120 },
     },
 
     intercity: {

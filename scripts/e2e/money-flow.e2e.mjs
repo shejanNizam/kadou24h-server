@@ -451,6 +451,10 @@ const run = async () => {
   const paidOrder = r.body.data.order;
   const paidSub = r.body.data.subOrders[0];
   check("online order waits for its payment (pending_payment + due time)", paidSub.status === "pending_payment" && Boolean(paidOrder.paymentDueAt), JSON.stringify([paidSub.status, paidOrder.paymentDueAt]));
+  {
+    const window = Math.round((new Date(paidOrder.paymentDueAt) - new Date(paidOrder.placedAt)) / 60_000);
+    check("online order: 15 minutes to pay by default (settings.orders.paymentMinutes)", window === 15, String(window));
+  }
   r = await call("GET", `/orders/vendor/sub-orders/${paidSub._id}`, null, V.token);
   check("unpaid: the store cannot open it", r.status === 404, brief(r));
   r = await call("GET", "/orders/vendor/sub-orders?limit=50", null, V.token);
@@ -2587,6 +2591,16 @@ const run = async () => {
     JSON.stringify(routeLegs.map((l) => [l.legType, l.fromKind, l.toKind, l.toAddressText])),
   );
   check("order v2: the customer's code is the last driver's", Boolean(routeSub?.deliveryPin), JSON.stringify(Object.keys(routeSub ?? {})));
+  {
+    // Client 2026-12-07: the moto sees "cars to Labé", not just "Conakry"; an unplaced point says so
+    await mongoose.connect(DATABASE_URL);
+    const pts = await mongoose.connection.collection("deliveries").find({ subOrderId: new mongoose.Types.ObjectId(routeSub._id) }).sort({ legNumber: 1 }).toArray();
+    await mongoose.disconnect();
+    const end = (p) => (p ? `${p.arriving ? "from" : "to"} ${p.otherTown}${p.unset ? " (unset)" : ""}` : "-");
+    const shown = pts.map((l) => `${end(l.fromPoint)} > ${end(l.toPoint)}`).join(" | ");
+    check("order v2: each departure point end names its cars' town and whether it is placed", shown === "- > to Labé (unset) | to Labé (unset) > from Conakry (unset) | from Conakry (unset) > from Labé (unset)", shown);
+  }
+
   for (const status of ["accepted", "preparing", "ready_for_pickup"]) await call("PATCH", `/orders/vendor/sub-orders/${routeSub._id}/status`, { status }, V.token);
   const [kb1, kb2, kb3] = routeLegs.map((l) => l._id);
 

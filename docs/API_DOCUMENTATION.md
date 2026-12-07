@@ -1506,6 +1506,11 @@ const socket = io("http://localhost:5000", { auth: { token: accessToken } });
 
 ## Changelog
 
+### Client tests (2026-12-07): departure points for riders, payment time
+- Deliveries (town routes): a leg end at a departure point carries `fromPoint` / `toPoint`: `{ otherTown, arriving?, unset? }`: the town its cars leave for (or arrive from, `arriving: true`), and `unset: true` when the admin has no departure point there yet (the town centre is used). Also on `GET /deliveries/rider/offers` rows. For a parcel the customer collects, the last car leg's `toAddressText` is the arrival point (the driver meets the customer there).
+- `GET /orders/vendor/sub-orders/:id` legs include `fromTownName` / `toTownName`.
+- Settings: `orders.paymentMinutes` (default 15, 5–120): an online order not paid within it is cancelled (was a fixed 30 minutes). The expiry notice gives the order's own window.
+
 ### Old station system retired from the screens (2026-12-04), step 5 of delivery to another town
 - Nothing changes in the API: older app versions keep working (`deliveryType` local / intercity / station_pickup with `destinationStationId`, public `GET /transit-stations`, station-pair rates, `intercity.maxAddressKm`). They will be removed in a later release, once every phone has the new app.
 - Dashboard: the Stations page is off the menu and read-only (a station can still be switched off); station-pair prices are read-only; `maxAddressKm` is no longer on the settings form. Moto prices inside a town (`type: local` rates) are unchanged.

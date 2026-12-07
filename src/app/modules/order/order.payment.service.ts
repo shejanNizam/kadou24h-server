@@ -7,7 +7,7 @@
  * reserved, but the store sees nothing, no escrow is held and no delivery is planned.
  * - Payment confirmed → each sub-order becomes `new`: escrow held, delivery legs created,
  *   the store notified (confirmOrderPaid); the items leave the cart (they stayed there).
- * - Not paid within PAYMENT_WINDOW_MINUTES → the order is cancelled and the stock released;
+ * - Not paid within settings.orders.paymentMinutes → the order is cancelled and the stock released;
  *   the items are still in the cart (older orders: put back there) (expireUnpaidOrders).
  * - Paid after that → the money goes into a refund request for the admin.
  */
@@ -19,7 +19,7 @@ import { Notify } from "../notification/notification.events";
 import { PaymentPurpose, PaymentStatus as PaymentRecordStatus, RefundSource } from "../payment/payment.interface";
 import { Payment } from "../payment/payment.model";
 import { RefundServices } from "../payment/refund.service";
-import { holdEscrow, PAYMENT_WINDOW_MINUTES } from "./order.checkout.service";
+import { holdEscrow } from "./order.checkout.service";
 import { ISubOrderItem, OrderStatus, PaymentMethod, PaymentStatus, SubOrderStatus } from "./order.interface";
 import { Order } from "./order.model";
 import { removePaidItemsFromCart } from "./order.unpaid";
@@ -110,7 +110,7 @@ const expireUnpaidOrders = async (now = new Date()) => {
     feesPaidAt: { $exists: false },
     status: OrderStatus.active,
   })
-    .select("_id orderNumber customerId cartSource")
+    .select("_id orderNumber customerId cartSource placedAt paymentDueAt")
     .limit(100);
 
   let expired = 0;
@@ -122,6 +122,8 @@ const expireUnpaidOrders = async (now = new Date()) => {
       status: PaymentRecordStatus.success,
     });
     if (paid) continue;
+    // The window this order was given (the admin may have changed it since)
+    const minutes = Math.round((order.paymentDueAt!.getTime() - order.placedAt.getTime()) / 60_000);
 
     const subOrders = await SubOrder.find({ orderId: order._id, status: SubOrderStatus.pending_payment });
     const back: { item: ISubOrderItem; vendorId: Types.ObjectId }[] = [];
@@ -131,7 +133,7 @@ const expireUnpaidOrders = async (now = new Date()) => {
           filter: { _id: so._id },
           allowedFrom: [SubOrderStatus.pending_payment],
           by: "system",
-          reason: `Payment not received within ${PAYMENT_WINDOW_MINUTES} minutes`,
+          reason: `Payment not received within ${minutes} minutes`,
           code: "payment_expired",
           actorUserId: String(order.customerId),
           syncParent: false,
@@ -146,7 +148,7 @@ const expireUnpaidOrders = async (now = new Date()) => {
     if (back.length) {
       // Orders from before 2026-12-02 emptied the cart at checkout: their items go back
       if (!order.cartSource) await restoreToCart(order.customerId, back);
-      Notify.orderPaymentExpired(order, PAYMENT_WINDOW_MINUTES);
+      Notify.orderPaymentExpired(order, minutes);
       expired++;
     }
   }

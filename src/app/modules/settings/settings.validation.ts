@@ -39,6 +39,7 @@ export const updateSettingsZodSchema = z
     orders: z
       .object({
         acceptMinutes: z.number().int().min(5, { message: "NUMBER_TOO_LOW" }).max(1440, { message: "NUMBER_TOO_HIGH" }),
+        paymentMinutes: z.number().int({ message: "WHOLE_NUMBER" }).min(5, { message: "NUMBER_TOO_LOW" }).max(120, { message: "NUMBER_TOO_HIGH" }),
       })
       .partial(),
 

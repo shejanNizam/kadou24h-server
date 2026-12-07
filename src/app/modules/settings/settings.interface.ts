@@ -38,6 +38,8 @@ export interface ISettingsInitial {
   orders: {
     // A store that doesn't accept a new order in time loses it: cancelled, the customer told (client, 2026-11-21)
     acceptMinutes: number;
+    // An online order not paid this many minutes after it was placed is cancelled (client, 2026-12-07)
+    paymentMinutes: number;
   };
 
   // Delivery to another city (client, 2026-11-25): the route fare is shared between the moto

@@ -3,9 +3,20 @@ import { fileRefSchema, geoPointSchema } from "../../utils/commonSchemas";
 import {
   DeliveryStatus,
   EndpointKind,
+  ICarPoint,
   IDelivery,
   LegType,
 } from "./delivery.interface";
+
+/** A departure point end (town routes): the town its cars link to; unset = no point placed yet */
+const carPointSchema = new Schema<ICarPoint>(
+  {
+    otherTown: { type: String, trim: true, required: true },
+    arriving: { type: Boolean },
+    unset: { type: Boolean },
+  },
+  { _id: false },
+);
 
 const deliverySchema = new Schema<IDelivery>(
   {
@@ -166,6 +177,8 @@ const deliverySchema = new Schema<IDelivery>(
     toTownId: { type: Schema.Types.ObjectId, ref: "towns" },
     fromTownName: { type: String, trim: true },
     toTownName: { type: String, trim: true },
+    fromPoint: { type: carPointSchema, default: undefined },
+    toPoint: { type: carPointSchema, default: undefined },
     arrivedAt: { type: Date },
     pickupReminderAt: { type: Date },
   },

@@ -101,7 +101,7 @@ export function platformFacts(s: AssistantSettings): string {
   const lines = [
     `- Everyone signs up as a customer. To sell or to deliver, send an application from the Profile (documents needed); the Kadou24h team checks it, then the Seller or Rider mode opens.`,
     `- Payment: Orange Money, Mobile Money, card, or cash on delivery. A service fee of ${gnf(s.platformFee)} is added to each order.`,
-    `- Online payment: the order reaches the store only once paid; if not paid in time, it is cancelled and the items go back to the cart.`,
+    `- Online payment: the order reaches the store only once paid; if not paid within ${s.orders?.paymentMinutes ?? 15} minutes, it is cancelled and the items stay in the cart.`,
     `- Cash on delivery: the service and delivery fees are paid online first; the products are paid in cash to the rider. Cash on delivery is possible while each store's cash part is at most ${gnf(s.riderCashLimitDefault)}; above, pay online.`,
     `- At delivery, the customer gives the rider the 4-digit code shown in the order, only once the parcel is in hand.`,
     `- A store must accept a new order within ${s.orders?.acceptMinutes ?? 0} minutes, otherwise the order is cancelled automatically and the customer told.`,

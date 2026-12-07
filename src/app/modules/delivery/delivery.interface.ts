@@ -26,6 +26,13 @@ export enum EndpointKind {
   customer = "customer",
 }
 
+export interface ICarPoint {
+  otherTown: string;
+  /** Where the cars from otherTown arrive (else: where they leave for it) */
+  arriving?: boolean;
+  unset?: boolean;
+}
+
 export interface IDeliveryInitial {
   subOrderId: Types.ObjectId;
   orderId: Types.ObjectId;
@@ -73,6 +80,9 @@ export interface IDeliveryInitial {
   toTownId?: Types.ObjectId;
   fromTownName?: string;
   toTownName?: string;
+  /** v2: an end at a departure point: the town its cars link to, and `unset` when the admin hasn't placed one there yet (town centre) */
+  fromPoint?: ICarPoint;
+  toPoint?: ICarPoint;
   /** v2 car leg: the driver tapped "Arrivé à {town}" (the next moto / car can come, the customer is told) */
   arrivedAt?: Date;
   /** Collected by the customer: not collected after settings.intercity.pickupReminderDays → reminded once */

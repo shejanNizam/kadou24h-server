@@ -16,6 +16,7 @@ import type { IVendorProfile } from "../vendor_profile/vendor_profile.interface"
 import {
   DeliveryStatus,
   EndpointKind,
+  ICarPoint,
   IDelivery,
   LegType,
 } from "./delivery.interface";
@@ -44,22 +45,25 @@ interface Endpoint {
   location: [number, number];
   addressText?: string;
   phone?: string;
+  /** A departure point: what the driver needs to find it */
+  point?: ICarPoint;
 }
 
 /**
- * Where cars between two towns stop in `townId`: its departure point for `otherTownId` (cars
+ * Where cars between two towns stop in `townId`: its departure point for `other` (cars
  * arrive where they leave from), else its general one, else the town centre. Internal: the
  * riders and drivers see it, customers never do.
  */
-const stationIn = async (townId: Types.ObjectId, otherTownId: Types.ObjectId): Promise<Endpoint> => {
-  const point = await DeparturePointServices.departurePointFor(String(townId), String(otherTownId));
-  const town = point?.location ? null : await Town.findById(townId, { name: 1, center: 1 }).lean();
+const stationIn = async (townId: Types.ObjectId, other: { id: Types.ObjectId; name: string; arriving?: boolean }): Promise<Endpoint> => {
+  const point = await DeparturePointServices.departurePointFor(String(townId), String(other.id));
+  const town = await Town.findById(townId, { name: 1, center: 1 }).lean();
   return {
     kind: EndpointKind.station,
     refId: (point?._id ?? townId) as Types.ObjectId,
     name: point?.name ?? town?.name ?? "",
     location: (point?.location?.coordinates ?? town?.center?.coordinates ?? [-13.6785, 9.537]) as [number, number],
     addressText: point ? [point.landmark, town?.name].filter(Boolean).join(" · ") : town?.name,
+    point: { otherTown: other.name, ...(other.arriving && { arriving: true }), ...(!point?.location && { unset: true }) },
   };
 };
 
@@ -98,18 +102,23 @@ const createRouteLegs = async (subOrder: ISubOrder, order: IOrder, vendor: IVend
     if (step.kind === "moto" && specs.length === 0) {
       // First moto: store → where the cars for the next town leave
       const car = route.steps[i + 1];
-      const to = await stationIn(step.fromTownId, car.toTownId);
+      const to = await stationIn(step.fromTownId, { id: car.toTownId, name: car.toName });
       specs.push({ legType: LegType.first_mile, from: at, to, fee: step.fee, step });
       at = to;
     } else if (step.kind === "car") {
       // A store without motos brings the parcel to the departure point itself
       const from =
         at.kind === EndpointKind.vendor
-          ? await stationIn(step.fromTownId, step.toTownId).then((p) => ({ ...at, location: p.location, addressText: [p.name, p.addressText].filter(Boolean).join(" · ") }))
+          ? await stationIn(step.fromTownId, { id: step.toTownId, name: step.toName }).then((p) => ({
+              ...at,
+              location: p.location,
+              addressText: [p.name, p.addressText].filter(Boolean).join(" · "),
+            }))
           : at;
-      const arrival = await stationIn(step.toTownId, step.fromTownId);
-      // Collected: the last driver hands it to the customer in that town
-      const to = last ? { ...customer, location: arrival.location, addressText: step.toName } : arrival;
+      const arrival = await stationIn(step.toTownId, { id: step.fromTownId, name: step.fromName, arriving: true });
+      // Collected: the last driver meets the customer at the arrival point of that town
+      const meeting = [...new Set([arrival.name, ...(arrival.addressText ?? "").split(" · ")].filter(Boolean))].join(" · ");
+      const to = last ? { ...customer, location: arrival.location, addressText: meeting, point: arrival.point } : arrival;
       specs.push({ legType: LegType.line_haul, from, to, fee: step.fee, step });
       at = to;
     } else {
@@ -153,6 +162,8 @@ const createRouteLegs = async (subOrder: ISubOrder, order: IOrder, vendor: IVend
         toTownId: spec.step.toTownId,
         fromTownName: spec.step.fromName,
         toTownName: spec.step.toName,
+        fromPoint: spec.from.point,
+        toPoint: spec.to.point,
       }),
     );
   }

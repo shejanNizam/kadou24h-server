@@ -333,6 +333,9 @@ const getOffers = async (riderUserId: string) => {
       fromTown: leg.fromTownName,
       toTown: leg.toTownName,
       toTownId: leg.toTownId,
+      // Departure points: which town's cars stop there, and whether the admin has placed it
+      fromPoint: leg.fromPoint,
+      toPoint: leg.toPoint,
       fee: leg.fee,
       collectsCash: Boolean(cash),
       cashToCollect: cash,
