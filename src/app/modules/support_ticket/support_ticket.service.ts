@@ -45,7 +45,8 @@ const createTicket = async (
     userId: new Types.ObjectId(userId),
     userMode: effectiveMode,
     type: payload.type,
-    subject: payload.subject || `Support Ticket ${ticketNumber}`,
+    // No subject: the apps show the ticket type in the person's language (never English text here)
+    subject: payload.subject?.trim() || undefined,
     urgency: payload.urgency || TicketUrgency.medium,
     description: payload.description,
     attachments: payload.attachments || [],
