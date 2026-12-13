@@ -63,7 +63,13 @@ const stationIn = async (townId: Types.ObjectId, other: { id: Types.ObjectId; na
     name: point?.name ?? town?.name ?? "",
     location: (point?.location?.coordinates ?? town?.center?.coordinates ?? [-13.6785, 9.537]) as [number, number],
     addressText: point ? [point.landmark, town?.name].filter(Boolean).join(" · ") : town?.name,
-    point: { otherTown: other.name, ...(other.arriving && { arriving: true }), ...(!point?.location && { unset: true }) },
+    // Client 2026-12-13: a point without GPS still gives the driver its name and description
+    point: {
+      otherTown: other.name,
+      ...(other.arriving && { arriving: true }),
+      ...(!point && { unset: true }),
+      ...(point && !point.location && { noGps: true }),
+    },
   };
 };
 

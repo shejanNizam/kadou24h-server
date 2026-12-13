@@ -30,7 +30,10 @@ export interface ICarPoint {
   otherTown: string;
   /** Where the cars from otherTown arrive (else: where they leave for it) */
   arriving?: boolean;
+  /** No departure point in that town yet: the leg uses the town centre */
   unset?: boolean;
+  /** A point with its name and description but no GPS yet: the leg uses the town centre */
+  noGps?: boolean;
 }
 
 export interface IDeliveryInitial {

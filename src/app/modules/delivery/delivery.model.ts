@@ -8,12 +8,13 @@ import {
   LegType,
 } from "./delivery.interface";
 
-/** A departure point end (town routes): the town its cars link to; unset = no point placed yet */
+/** A departure point end (town routes): the town its cars link to; unset = no point yet, noGps = point without its position */
 const carPointSchema = new Schema<ICarPoint>(
   {
     otherTown: { type: String, trim: true, required: true },
     arriving: { type: Boolean },
     unset: { type: Boolean },
+    noGps: { type: Boolean },
   },
   { _id: false },
 );

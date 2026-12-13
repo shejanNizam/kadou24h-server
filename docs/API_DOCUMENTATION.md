@@ -1510,6 +1510,7 @@ const socket = io("http://localhost:5000", { auth: { token: accessToken } });
 - Deliveries (town routes): a leg end at a departure point carries `fromPoint` / `toPoint`: `{ otherTown, arriving?, unset? }`: the town its cars leave for (or arrive from, `arriving: true`), and `unset: true` when the admin has no departure point there yet (the town centre is used). Also on `GET /deliveries/rider/offers` rows. For a parcel the customer collects, the last car leg's `toAddressText` is the arrival point (the driver meets the customer there).
 - `GET /orders/vendor/sub-orders/:id` legs include `fromTownName` / `toTownName`.
 - Settings: `orders.paymentMinutes` (default 15, 5–120): an online order not paid within it is cancelled (was a fixed 30 minutes). The expiry notice gives the order's own window.
+- 2026-12-13: `fromPoint` / `toPoint` add `noGps: true` when the departure point exists but has no GPS (its name and landmark are on the leg, the location is the town centre); `unset` now means no point at all.
 
 ### Old station system retired from the screens (2026-12-04), step 5 of delivery to another town
 - Nothing changes in the API: older app versions keep working (`deliveryType` local / intercity / station_pickup with `destinationStationId`, public `GET /transit-stations`, station-pair rates, `intercity.maxAddressKm`). They will be removed in a later release, once every phone has the new app.

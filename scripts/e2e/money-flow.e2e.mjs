@@ -2580,7 +2580,10 @@ const run = async () => {
   check("order v2: only the leg to the customer collects the cash", routeLegs.map((l) => l.collectsCash).join() === "false,false,true", JSON.stringify(routeLegs.map((l) => l.collectsCash)));
   await call("POST", `/orders/${routeSub?.orderId}/cancel`, { reason: "Cleanup run" }, LB.token);
 
-  // Collected in Koubia, paid online: moto, car to Labé, car to Koubia handed to the customer
+  // Collected in Koubia, paid online: moto, car to Labé, car to Koubia handed to the customer.
+  // Labé has a point for the Conakry cars, with its description but no GPS yet
+  r = await call("POST", "/departure-points", { townId: labe._id, toTownId: conakryT._id, name: "Carrefour Daka", landmark: "Face à la station" }, admin);
+  check("departure points: a point may be saved without GPS", r.status === 201 && !r.body.data?.location, brief(r));
   r = await call("POST", "/orders", v2(inKoubia, { receive: "pickup" }), LB.token);
   const kbOrder = await payOnline(r, LB.token);
   routeSub = kbOrder?.subOrders?.[0];
@@ -2596,9 +2599,19 @@ const run = async () => {
     await mongoose.connect(DATABASE_URL);
     const pts = await mongoose.connection.collection("deliveries").find({ subOrderId: new mongoose.Types.ObjectId(routeSub._id) }).sort({ legNumber: 1 }).toArray();
     await mongoose.disconnect();
-    const end = (p) => (p ? `${p.arriving ? "from" : "to"} ${p.otherTown}${p.unset ? " (unset)" : ""}` : "-");
+    const end = (p) => (p ? `${p.arriving ? "from" : "to"} ${p.otherTown}${p.unset ? " (unset)" : ""}${p.noGps ? " (no gps)" : ""}` : "-");
     const shown = pts.map((l) => `${end(l.fromPoint)} > ${end(l.toPoint)}`).join(" | ");
-    check("order v2: each departure point end names its cars' town and whether it is placed", shown === "- > to Labé (unset) | to Labé (unset) > from Conakry (unset) | from Conakry (unset) > from Labé (unset)", shown);
+    check(
+      "order v2: each departure point end names its cars' town, and whether it exists and has GPS",
+      shown === "- > to Labé (unset) | to Labé (unset) > from Conakry (no gps) | from Conakry (no gps) > from Labé (unset)",
+      shown,
+    );
+    // Client 2026-12-13: the driver still gets the point's name and description
+    check(
+      "order v2: a point without GPS gives its name and description",
+      pts[1]?.toName === "Carrefour Daka" && pts[1]?.toAddressText === "Face à la station · Labé",
+      JSON.stringify([pts[1]?.toName, pts[1]?.toAddressText]),
+    );
   }
 
   for (const status of ["accepted", "preparing", "ready_for_pickup"]) await call("PATCH", `/orders/vendor/sub-orders/${routeSub._id}/status`, { status }, V.token);
