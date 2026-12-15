@@ -125,7 +125,7 @@ router.get("/rider/offers", checkAuth(...riderRoles), DeliveryControllers.getOff
  * /deliveries/rider/arrived:
  *   post:
  *     tags: [Delivery]
- *     summary: "Arrivé à {town}" for every parcel I carry there (car driver, town routes)
+ *     summary: '"Arrivé à {town}" for every parcel I carry there (car driver, town routes)'
  *     description: Marks my car legs to that town as arrived (status in_transit, arrivedAt). The next moto / car is looked for; customers who collect there are told. 400 NOTHING_TO_ARRIVE when none. Returns { arrived, townId, town }.
  *     security:
  *       - bearerAuth: []
