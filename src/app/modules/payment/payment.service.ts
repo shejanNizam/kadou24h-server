@@ -165,7 +165,7 @@ const initiatePayment = async (
 };
 
 /**
- * Webhook handler for external gateway notifications (Orange Money, MTN Momo, Stripe).
+ * Webhook handler for external gateway notifications (Orange Money, MTN MoMo or an aggregator).
  * Securely verifies payment, transitions status, and triggers downstream fulfillment.
  */
 const handleWebhook = async (payload: {

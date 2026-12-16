@@ -34,8 +34,6 @@ const envSchema = z.object({
   // (rate limits) is read that many hops back in X-Forwarded-For. 0 = directly exposed.
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
 
-  STRIPE_SECRET_KEY: z.string().optional(),
-  STRIPE_WEBHOOK_SECRET: z.string().optional(),
   // Shared secret the payment gateway sends in the x-webhook-secret header.
   // No default: without it the webhook is disabled (and production refuses to start).
   PAYMENT_WEBHOOK_SECRET: z.string().min(32, "PAYMENT_WEBHOOK_SECRET must be at least 32 characters").optional(),
@@ -140,8 +138,6 @@ export const configs = {
   trust_proxy: env.TRUST_PROXY,
   payment_provider: env.PAYMENT_PROVIDER,
   firebase_service_account_base64: env.FIREBASE_SERVICE_ACCOUNT_BASE64,
-  stripe_secret_key: env.STRIPE_SECRET_KEY,
-  stripe_webhook_secret: env.STRIPE_WEBHOOK_SECRET,
 
   CLOUDINARY: {
     cloudinary_cloud_name: env.CLOUDINARY_CLOUD_NAME,

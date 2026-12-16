@@ -34,7 +34,7 @@ const router = Router();
  *             required: [orderId, paymentMethod]
  *             properties:
  *               orderId: { type: string, example: "65b4c1a2d3e4f5a6b7c8d9e0" }
- *               paymentMethod: { type: string, enum: [orange_money, mobile_money, card, stripe] }
+ *               paymentMethod: { type: string, enum: [cod, orange_money, mobile_money, card] }
  *     responses:
  *       200:
  *         description: Payment intent or checkout session created
