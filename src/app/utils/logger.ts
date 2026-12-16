@@ -24,8 +24,9 @@ export const logger = winston.createLogger({
     new winston.transports.Console({ silent: isTest }),
     ...(isProd
       ? [
-          new winston.transports.File({ filename: "logs/error.log", level: "error" }),
-          new winston.transports.File({ filename: "logs/combined.log" }),
+          // Capped so the log files can never fill the server disk (10 MB × 3 files each)
+          new winston.transports.File({ filename: "logs/error.log", level: "error", maxsize: 10 * 1024 * 1024, maxFiles: 3, tailable: true }),
+          new winston.transports.File({ filename: "logs/combined.log", maxsize: 10 * 1024 * 1024, maxFiles: 3, tailable: true }),
         ]
       : []),
   ],

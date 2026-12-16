@@ -1,0 +1,33 @@
+# Production stack for the EC2 server.
+#   Start / update:  docker compose -f docker-compose.prod.yml up -d --build
+#   Logs:            docker compose -f docker-compose.prod.yml logs -f api
+# MongoDB is on Atlas and Redis on Redis Cloud, so neither runs here.
+# The secrets live in .env next to this file on the server (never in git).
+
+services:
+  api:
+    build:
+      context: .
+      target: production
+    image: kadou24h-api:latest
+    container_name: kadou24h-api
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "7000"
+    # Only the server itself can reach port 7000; the public comes in through Nginx (step 8)
+    ports:
+      - "127.0.0.1:7000:7000"
+    volumes:
+      - api_logs:/app/logs
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7000/health/live"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  api_logs:
