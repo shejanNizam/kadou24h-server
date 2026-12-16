@@ -42,7 +42,8 @@ export const initSocket = async (httpServer: HTTPServer): Promise<Server> => {
   subClient.on("error", (err) => console.log("Socket Redis sub error:", err));
 
   await Promise.all([pubClient.connect(), subClient.connect()]);
-  io.adapter(createAdapter(pubClient, subClient));
+  // Own channel name, so another app on the same Redis never receives our events
+  io.adapter(createAdapter(pubClient, subClient, { key: `${configs.REDIS.key_prefix}:socket.io` }));
   console.log("Socket.io Redis adapter connected.");
 
   // Authentication — same rules as the REST checkAuth: valid JWT, account exists,

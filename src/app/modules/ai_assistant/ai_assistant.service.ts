@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import httpStatus from "http-status";
 import { Types } from "mongoose";
 import { configs } from "../../config";
-import { redisClient } from "../../config/redis.config";
+import { redisClient, rkey } from "../../config/redis.config";
 import AppError from "../../errorHelpers/AppError";
 import type { Locale } from "../../i18n/locale";
 import { Order } from "../order/order.model";
@@ -42,9 +42,9 @@ const RECENT_ORDERS = 5;
 // and CV presentations ("cv"). Both count toward the platform's daily total (one budget).
 type AiUse = "u" | "cv";
 const today = () => new Date().toISOString().slice(0, 10);
-const userKey = (userId: string, use: AiUse = "u") => `assistant:${use}:${userId}:${today()}`;
-const totalKey = () => `assistant:all:${today()}`;
-const cvTotalKey = () => `assistant:cv-all:${today()}`;
+const userKey = (userId: string, use: AiUse = "u") => rkey(`assistant:${use}:${userId}:${today()}`);
+const totalKey = () => rkey(`assistant:all:${today()}`);
+const cvTotalKey = () => rkey(`assistant:cv-all:${today()}`);
 const TWO_DAYS = 2 * 24 * 60 * 60;
 
 const countUp = async (key: string) => {

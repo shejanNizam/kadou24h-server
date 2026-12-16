@@ -116,6 +116,7 @@ const server = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
     CHAT_RETENTION_SWEEP_MS: "1000",
     REDIS_HOST: "localhost",
     REDIS_PORT: "6379",
+    REDIS_KEY_PREFIX: "kadou24h:e2e",
     OPENAI_API_KEY: "e2e-fake-key",
     OPENAI_BASE_URL: `http://127.0.0.1:${AI_PORT}/v1`,
     ...redisEnv,

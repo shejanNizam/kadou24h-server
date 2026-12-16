@@ -11,7 +11,10 @@ export const redisClient = createClient({
   },
 });
 
-redisClient.on("error", (err) => logger.error("Redis Client Error", { err }));
+/** A key in this project's own space: "otp:x" → "kadou24h:prod:otp:x" (see REDIS_KEY_PREFIX) */
+export const rkey = (key: string) => `${configs.REDIS.key_prefix}:${key}`;
+
+redisClient.on("error",(err) => logger.error("Redis Client Error", { err }));
 
 export const connectRedis = async () => {
   if (!redisClient.isOpen) {

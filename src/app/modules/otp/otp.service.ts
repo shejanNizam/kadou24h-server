@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import httpStatus from "http-status";
 import { configs } from "../../config/index";
-import { redisClient } from "../../config/redis.config";
+import { redisClient, rkey } from "../../config/redis.config";
 import AppError from "../../errorHelpers/AppError";
 import { logger } from "../../utils/logger";
 import { sendEmail } from "../../utils/sendEmail";
@@ -22,14 +22,14 @@ const SMS_DAILY_BUDGET = Number(process.env.OTP_SMS_DAILY_CAP) || 3000; // all S
 const SMS_DAILY_BUDGET_ABROAD = Number(process.env.OTP_SMS_DAILY_CAP_ABROAD) || 100;
 
 const keys = (purpose: OtpPurpose, target: string) => ({
-  code: `otp:${purpose}:${target}`,
-  attempts: `otp:attempts:${purpose}:${target}`,
-  cooldown: `otp:cooldown:${purpose}:${target}`,
-  daily: `otp:daily:${target}`,
+  code: rkey(`otp:${purpose}:${target}`),
+  attempts: rkey(`otp:attempts:${purpose}:${target}`),
+  cooldown: rkey(`otp:cooldown:${purpose}:${target}`),
+  daily: rkey(`otp:daily:${target}`),
 });
 
 const today = () => new Date().toISOString().slice(0, 10);
-const budgetKey = (abroad: boolean) => `otp:sms-budget:${abroad ? "abroad" : "all"}:${today()}`;
+const budgetKey = (abroad: boolean) => rkey(`otp:sms-budget:${abroad ? "abroad" : "all"}:${today()}`);
 
 // Keyed hash: a copy of Redis alone is not enough to test codes offline
 const hashOtp = (otp: string) =>

@@ -67,6 +67,10 @@ const envSchema = z.object({
   REDIS_PORT: z.string().optional(),
   REDIS_USERNAME: z.string().optional(),
   REDIS_PASSWORD: z.string().optional(),
+  // Put in front of every Redis key and the Socket.io channel, so several projects (and
+  // dev/prod) can share one Redis database without touching each other's keys.
+  // Empty = kadou24h:<NODE_ENV>
+  REDIS_KEY_PREFIX: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -164,5 +168,6 @@ export const configs = {
     redis_port: env.REDIS_PORT,
     redis_username: env.REDIS_USERNAME,
     redis_password: env.REDIS_PASSWORD,
+    key_prefix: (env.REDIS_KEY_PREFIX?.trim() || `kadou24h:${env.NODE_ENV}`).replace(/:+$/, ""),
   },
 };

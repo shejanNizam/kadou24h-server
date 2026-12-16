@@ -4,7 +4,7 @@ import { disconnectUser } from "../../../socket/socket";
 import { JwtPayload } from "jsonwebtoken";
 import { configs } from "../../config/index";
 import AppError from "../../errorHelpers/AppError";
-import { redisClient } from "../../config/redis.config";
+import { redisClient, rkey } from "../../config/redis.config";
 import { generateToken } from "../../utils/jwt";
 import {
   createNewAccessTokenWithRefreshToken,
@@ -154,7 +154,7 @@ const resendOtp = async (identifier: string, purpose: OtpPurpose) => {
 // Guessing one account's password from many phones/IPs: lock that account for a while
 const LOGIN_MAX_FAILS = 10;
 const LOGIN_LOCK_SECONDS = 15 * 60;
-const loginFailKey = (userId: unknown) => `login:fail:${String(userId)}`;
+const loginFailKey = (userId: unknown) => rkey(`login:fail:${String(userId)}`);
 
 const login = async (identifier: string, password: string) => {
   const user = await User.findOne(identifierFilter(identifier)).select("+password");
